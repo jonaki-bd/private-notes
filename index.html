@@ -468,6 +468,16 @@ code{background:var(--surface2);padding:1px 6px;border-radius:6px;font-size:.9em
       </select>
     </div>
     <div class="field">
+      <label for="setStayUnlocked">Stay unlocked on this device</label>
+      <select id="setStayUnlocked">
+        <option value="0">Off — ask password every reload</option>
+        <option value="1">1 day</option>
+        <option value="7">7 days</option>
+        <option value="30">30 days</option>
+      </select>
+      <p class="hint" id="stayUnlockedHint">Reloading or reopening this page will not ask your password until this time ends, you tap Lock 🔒, or auto-lock fires. ⚠️ Anyone who can use this unlocked phone/browser can open your notes until then — use Lock on shared devices, and choose Off there.</p>
+    </div>
+    <div class="field">
       <label for="setAutoLock">Auto-lock when inactive</label>
       <select id="setAutoLock">
         <option value="1">1 minute</option>
@@ -523,10 +533,13 @@ const PBKDF2_ITERATIONS = 310000;
 const NOTE_COLORS = ['#6d4bd8','#e05299','#f2994a','#f2c94c','#27ae60','#2d9cdb','#56ccf2','#9b51e0','#eb5757','#828282'];
 const ACCENTS = ['#6d4bd8','#2d9cdb','#27ae60','#e05299','#f2994a','#eb5757','#0f766e','#334155'];
 
-/* ---------------- state (memory only; never localStorage) ---------------- */
+/* ---------------- state ----------------
+   Notes/keys live in memory. Only the optional stay-unlocked session
+   (auth token + encryption key, never the password) is kept in
+   localStorage — see the session helpers below. */
 let vault = null;          // decrypted {notes:[], photos:[], photoKey, settings:{}}
-let encKey = null;         // CryptoKey, memory only
-let authToken = null;      // derived separately from encKey, memory only
+let encKey = null;         // CryptoKey (exportable so a stay-unlocked session can store it)
+let authToken = null;      // derived separately from encKey
 let saltAuth = null, saltEnc = null, iterations = PBKDF2_ITERATIONS;
 let serverVersion = 0;
 let currentFilter = 'all';
@@ -576,7 +589,10 @@ async function deriveEncKey(password, saltB64, iter){
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
     { name:'PBKDF2', salt:b64ToBytes(saltB64), iterations:iter, hash:'SHA-256' },
-    base, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']);
+    base, { name:'AES-GCM', length:256 }, true, ['encrypt','decrypt']);
+}
+async function importEncKey(rawB64){
+  return crypto.subtle.importKey('raw', b64ToBytes(rawB64), { name:'AES-GCM' }, true, ['encrypt','decrypt']);
 }
 async function encryptVault(key, obj){
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -613,13 +629,84 @@ async function api(payload){
   catch (e) { throw new Error('Backend did not return JSON. The Apps Script deployment may need re-deploying as a Web app with Access: Anyone.'); }
 }
 
+/* Photo calls can fail with "Unknown action" / "Missing photo data" for a
+   short while after a new backend version is deployed (Google propagates
+   it gradually). Retry those once after ~3s before bothering the user. */
+/* RETRY-HELPERS-START (pure helpers, unit-tested) */
+function isRetryableBackendError(res){
+  if (!res || res.ok) return false;
+  const text = String(res.message || res.error || '').toLowerCase();
+  return text.includes('unknown action') || text.includes('missing photo data');
+}
+function friendlyBackendError(res, fallback){
+  if (isRetryableBackendError(res)) {
+    return 'The photo backend is still updating on Google\'s side ("' +
+      (res.message || res.error) + '"). Wait about a minute, then try again.';
+  }
+  return (res && res.message) || fallback;
+}
+async function apiWithRetry(payload, apiFn, sleepFn){
+  const call = apiFn || api;
+  const sleep = sleepFn || (ms => new Promise(r => setTimeout(r, ms)));
+  let res = await call(payload);
+  if (isRetryableBackendError(res)) {
+    await sleep(3000);
+    res = await call(payload);
+  }
+  return res;
+}
+/* RETRY-HELPERS-END */
+
+/* ---------------- stay-unlocked session ----------------
+   After unlock/setup we optionally persist {authToken, encKey, salts,
+   expiry} in localStorage so reload/reopen skips the password until the
+   chosen time ends, the user taps Lock, or auto-lock fires. The password
+   itself is NEVER stored. Tradeoff (static site, no server session):
+   anyone with this unlocked browser profile can read the stored key and
+   open the notes until expiry/lock — hence the Settings warning. */
+/* SESSION-HELPERS-START (pure helpers, unit-tested) */
+const SESSION_KEY = 'privateNotesSession.v1';
+function sessionExpiry(days, now){
+  const d = Number(days);
+  if (!d || d <= 0) return 0;
+  return (now || Date.now()) + d * 24 * 60 * 60 * 1000;
+}
+function parseSession(json, now){
+  let sess = null;
+  try { sess = JSON.parse(json || 'null'); } catch (e) { return null; }
+  if (!sess || typeof sess !== 'object') return null;
+  if (!sess.authToken || !sess.encKeyB64 || !sess.saltAuth || !sess.saltEnc) return null;
+  if (!sess.expiresAt || sess.expiresAt <= (now || Date.now())) return null;
+  return sess;
+}
+/* SESSION-HELPERS-END */
+function readStoredSession(){
+  try { return parseSession(localStorage.getItem(SESSION_KEY)); }
+  catch (e) { return null; }
+}
+function clearStoredSession(){
+  try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+}
+async function persistSession(){
+  const days = vault && vault.settings ? Number(vault.settings.stayUnlockedDays) : 0;
+  if (!days || !authToken || !encKey) { clearStoredSession(); return; }
+  try {
+    const raw = await crypto.subtle.exportKey('raw', encKey);
+    localStorage.setItem(SESSION_KEY, JSON.stringify({
+      v:1, authToken, encKeyB64:bytesToB64(raw),
+      saltAuth, saltEnc, iterations,
+      stayDays:days, expiresAt:sessionExpiry(days)
+    }));
+  } catch (e) { /* storage unavailable (private mode etc.) — session just won't persist */ }
+}
+
 /* ---------------- vault defaults / settings ---------------- */
 function defaultVault(){
   // photoKey: random master key for uploaded photos. It lives only inside
   // this encrypted vault, so changing the password (which re-encrypts the
   // vault) never breaks existing photos.
   return { notes:[], photos:[], photoKey:randomB64(32),
-    settings:{ theme:'system', accent:'#6d4bd8', textSize:16, view:'grid', sort:'updated', autoLock:5 } };
+    settings:{ theme:'system', accent:'#6d4bd8', textSize:16, view:'grid', sort:'updated', autoLock:0, stayUnlockedDays:7 } };
 }
 function normalizeVault(v){
   const d = defaultVault();
@@ -630,6 +717,10 @@ function normalizeVault(v){
   // a missing photoKey is generated+saved on first photo upload.
   if (typeof normalizePhotos === 'function') normalizePhotos(v);
   else { if (!Array.isArray(v.photos)) v.photos = []; if (!v.photoKey) v.photoKey = null; }
+  // Vaults from before stay-unlocked existed: turn the old 5-minute
+  // inactivity auto-lock off once, so only manual Lock or the
+  // stay-unlocked expiry asks for the password again.
+  if (v.settings && v.settings.stayUnlockedDays === undefined) v.settings.autoLock = 0;
   v.settings = Object.assign(d.settings, v.settings || {});
   v.notes.forEach(n => {
     n.title = n.title || ''; n.body = n.body || '';
@@ -707,6 +798,7 @@ async function boot(){
     if (!st.ok) throw new Error(st.message || 'Backend error.');
     if (!st.initialized) { show('screenCreate'); $('newPassword').focus(); return; }
     saltAuth = st.saltAuth; saltEnc = st.saltEnc; iterations = st.iterations || PBKDF2_ITERATIONS;
+    if (await tryRestoreSession()) return;
     show('screenUnlock'); $('unlockPassword').focus();
   } catch (e) {
     $('loadingMsg').className = 'msg error';
@@ -715,6 +807,51 @@ async function boot(){
   }
 }
 $('retryBtn').addEventListener('click', boot);
+
+/* Auto-unlock from a stored session (reload/reopen). Returns true if the
+   app was entered. Wrong/expired session or decrypt failure clears the
+   session and falls back to the password screen with a clear message;
+   a transient network error keeps the session and shows the retry screen. */
+async function tryRestoreSession(){
+  const sess = readStoredSession();
+  if (!sess) { clearStoredSession(); return false; }
+  if (sess.saltAuth !== saltAuth || sess.saltEnc !== saltEnc) {
+    // Password was changed (here or another device) — session is stale.
+    clearStoredSession();
+    setMsg($('unlockMsg'), 'warn', 'Your saved unlock expired or the password changed. Enter your password to continue.');
+    return false;
+  }
+  let res;
+  try {
+    res = await api({ action:'load', authToken:sess.authToken });
+  } catch (e) {
+    $('loadingMsg').className = 'msg error';
+    $('loadingMsg').textContent = e.message;
+    $('retryBtn').classList.remove('hidden');
+    return true; // stay on loading/retry screen, keep session
+  }
+  if (!res.ok) {
+    clearStoredSession();
+    setMsg($('unlockMsg'), 'warn',
+      res.error === 'locked_out'
+        ? 'Too many wrong attempts earlier — backend is locked for a while. Enter your password after the lockout.'
+        : 'Your saved unlock is no longer valid. Enter your password to continue.');
+    return false;
+  }
+  try {
+    const key = await importEncKey(sess.encKeyB64);
+    const decrypted = await decryptVault(key, res.vault);
+    authToken = sess.authToken; encKey = key;
+    vault = normalizeVault(decrypted);
+    serverVersion = res.version;
+    enterApp();
+    return true;
+  } catch (e) {
+    clearStoredSession();
+    setMsg($('unlockMsg'), 'warn', 'Saved unlock could not open your notes. Enter your password to continue.');
+    return false;
+  }
+}
 
 function passwordStrength(pw){
   let score = 0;
@@ -755,6 +892,7 @@ $('createForm').addEventListener('submit', async e => {
     }
     serverVersion = res.version;
     $('newPassword').value = ''; $('confirmPassword').value = '';
+    await persistSession();
     enterApp();
     toast('Welcome! Your private notes are ready 🎉');
   } catch (err) {
@@ -793,6 +931,7 @@ $('unlockForm').addEventListener('submit', async e => {
     vault = normalizeVault(decrypted);
     serverVersion = res.version;
     $('unlockPassword').value = '';
+    await persistSession();
     enterApp();
   } catch (err) {
     setMsg($('unlockMsg'), 'error', err.message);
@@ -808,6 +947,9 @@ function enterApp(){
   if (window.onVaultEnter) window.onVaultEnter();
 }
 function lockNow(reason){
+  // Manual lock AND auto-lock both end the stay-unlocked session, so the
+  // password is truly asked again afterwards (including after reload).
+  clearStoredSession();
   vault = null; encKey = null; authToken = null; editingId = null; dirty = false;
   clearTimeout(saveTimer); clearTimeout(autoLockTimer);
   $('editorBackdrop').classList.add('hidden');
@@ -1084,6 +1226,7 @@ $('settingsBtn').addEventListener('click', () => {
   $('setTheme').value = vault.settings.theme;
   $('setTextSize').value = String(vault.settings.textSize);
   $('setAutoLock').value = String(vault.settings.autoLock);
+  $('setStayUnlocked').value = String(vault.settings.stayUnlockedDays ?? 7);
   setMsg($('changePwMsg'), '', '');
   renderAccents();
   $('settingsBackdrop').classList.remove('hidden');
@@ -1095,6 +1238,14 @@ $('settingsBackdrop').addEventListener('click', e => {
 $('setTheme').addEventListener('change', e => { vault.settings.theme = e.target.value; applySettings(); markDirty(); });
 $('setTextSize').addEventListener('change', e => { vault.settings.textSize = Number(e.target.value); applySettings(); markDirty(); });
 $('setAutoLock').addEventListener('change', e => { vault.settings.autoLock = Number(e.target.value); applySettings(); markDirty(); });
+$('setStayUnlocked').addEventListener('change', async e => {
+  vault.settings.stayUnlockedDays = Number(e.target.value);
+  await persistSession(); // Off clears the stored session immediately
+  markDirty();
+  toast(vault.settings.stayUnlockedDays
+    ? 'Staying unlocked on this device for ' + vault.settings.stayUnlockedDays + ' day' + (vault.settings.stayUnlockedDays === 1 ? '' : 's') + ' 🔓'
+    : 'Stay unlocked off — password asked every reload 🔒');
+});
 
 /* export / import */
 $('exportBtn').addEventListener('click', () => {
@@ -1184,6 +1335,7 @@ $('changePwBtn').addEventListener('click', async () => {
     if (!res.ok) throw new Error(res.message || 'Password change failed.');
     saltAuth = newSaltAuth; saltEnc = newSaltEnc; iterations = PBKDF2_ITERATIONS;
     authToken = newToken; encKey = newKey; serverVersion = res.version; dirty = false;
+    await persistSession(); // stored session now uses the new keys/salts
     $('curPassword').value = ''; $('chgNewPassword').value = ''; $('chgConfirmPassword').value = '';
     setMsg($('changePwMsg'), 'ok', 'Password changed ✓ Use the new password next time you unlock.');
   } catch (err) {
@@ -1310,8 +1462,8 @@ async function fetchPhotoUrl(photo){
   if (photoUrlCache.has(photo.id)) return photoUrlCache.get(photo.id);
   const key = await getPhotoKey();
   if (!key) throw new Error('Photo key missing from vault.');
-  const res = await api({ action:'getPhoto', authToken, fileId:photo.fileId });
-  if (!res.ok) throw new Error(res.message || 'Could not load photo.');
+  const res = await apiWithRetry({ action:'getPhoto', authToken, fileId:photo.fileId });
+  if (!res.ok) throw new Error(friendlyBackendError(res, 'Could not load photo.'));
   const bytes = await decryptPhotoBytes(key, photo.id, photo.iv, res.data);
   const url = URL.createObjectURL(new Blob([bytes], { type:photo.mime || 'image/jpeg' }));
   photoUrlCache.set(photo.id, url);
@@ -1390,15 +1542,29 @@ $('photoFileInput').addEventListener('change', async e => {
   for (const [i, file] of files.entries()) {
     try {
       if (!file.type.startsWith('image/')) throw new Error('Not an image file.');
+      if (!file.size) throw new Error('This file is empty (0 B) — choose the photo again.');
       if (file.size > MAX_ORIGINAL_BYTES) throw new Error('Larger than 15 MB — please choose a smaller photo.');
       lines[i].text = 'Compressing…'; paint();
       const { blob, width, height } = await compressImage(file);
+      if (!blob || !blob.size) {
+        throw new Error('Compressed photo came out empty (original ' + fmtBytes(file.size) +
+          ', compressed 0 B). Try this photo again, or a JPG version of it.');
+      }
       const bytes = new Uint8Array(await blob.arrayBuffer());
+      if (!bytes.length) {
+        throw new Error('Photo data is empty after compression (original ' + fmtBytes(file.size) +
+          ', compressed ' + fmtBytes(blob.size) + '). Try again or choose another photo.');
+      }
       const id = uid();
       lines[i].text = 'Encrypting & uploading…'; paint();
       const enc = await encryptPhotoBytes(key, id, bytes);
-      const res = await api({ action:'uploadPhoto', authToken, id, data:enc.data });
-      if (!res.ok) throw new Error(res.message || 'Upload failed.');
+      if (!enc.data) {
+        throw new Error('Encrypted photo data is empty (compressed ' + fmtBytes(bytes.length) +
+          '). Nothing was uploaded — try again.');
+      }
+      lines[i].text = 'Encrypting & uploading… (' + fmtBytes(bytes.length) + ')'; paint();
+      const res = await apiWithRetry({ action:'uploadPhoto', authToken, id, data:enc.data });
+      if (!res.ok) throw new Error(friendlyBackendError(res, 'Upload failed.'));
       vault.photos.push({
         id, fileId:res.fileId, iv:enc.iv, name:file.name, mime:'image/jpeg',
         size:bytes.length, width, height, caption:'', createdAt:Date.now()
@@ -1483,8 +1649,8 @@ $('viewerDelete').addEventListener('click', async () => {
   if (!confirm('Delete this photo forever? The encrypted file in Google Drive will be moved to trash.')) return;
   const btn = $('viewerDelete'); btn.disabled = true;
   try {
-    const res = await api({ action:'deletePhoto', authToken, fileId:photo.fileId });
-    if (!res.ok) throw new Error(res.message || 'Delete failed.');
+    const res = await apiWithRetry({ action:'deletePhoto', authToken, fileId:photo.fileId });
+    if (!res.ok) throw new Error(friendlyBackendError(res, 'Delete failed.'));
     vault.photos = vault.photos.filter(p => p.id !== photo.id);
     if (photoUrlCache.has(photo.id)) { URL.revokeObjectURL(photoUrlCache.get(photo.id)); photoUrlCache.delete(photo.id); }
     markDirty(); await saveNow();
@@ -1507,11 +1673,11 @@ async function loadDrivePhotos(reset){
   $('driveStatus').innerHTML = '<div class="msg ok">Loading your Drive photos…</div>';
   $('driveLoadMore').classList.add('hidden');
   try {
-    const res = await api({
+    const res = await apiWithRetry({
       action:'listDrivePhotos', authToken,
       query:driveState.query, pageToken:driveState.nextPageToken
     });
-    if (!res.ok) throw new Error(res.message || 'Could not list Drive photos.');
+    if (!res.ok) throw new Error(friendlyBackendError(res, 'Could not list Drive photos.'));
     driveState.loaded = true;
     driveState.files = driveState.files.concat(res.files);
     driveState.nextPageToken = res.nextPageToken || '';
@@ -1553,9 +1719,9 @@ function pumpDriveThumbQueue(){
   while (driveThumbActive < 3 && driveThumbQueue.length) {
     const file = driveThumbQueue.shift();
     driveThumbActive++;
-    api({ action:'getDrivePhoto', authToken, fileId:file.fileId, thumbnail:true })
+    apiWithRetry({ action:'getDrivePhoto', authToken, fileId:file.fileId, thumbnail:true })
       .then(res => {
-        if (!res.ok) throw new Error(res.message || 'No thumbnail');
+        if (!res.ok) throw new Error(friendlyBackendError(res, 'No thumbnail'));
         driveThumbCache.set(file.fileId, b64ToObjectUrl(res.data, res.mime));
         paintDriveThumb(file.fileId);
       })
@@ -1572,8 +1738,8 @@ async function openDriveViewer(file){
     downloadName:file.name
   });
   try {
-    const res = await api({ action:'getDrivePhoto', authToken, fileId:file.fileId, thumbnail:false });
-    if (!res.ok) throw new Error(res.message || 'Could not load this photo.');
+    const res = await apiWithRetry({ action:'getDrivePhoto', authToken, fileId:file.fileId, thumbnail:false });
+    if (!res.ok) throw new Error(friendlyBackendError(res, 'Could not load this photo.'));
     const url = b64ToObjectUrl(res.data, res.mime);
     if (viewerState && viewerState.fileId === file.fileId) {
       viewerState.url = url;

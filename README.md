@@ -104,7 +104,15 @@ If instead you see "setup not finished yet", the `/exec` URL was not pasted corr
 - If you edit on two devices at the same time, the second save is refused with a conflict message instead of silently overwriting — lock and unlock to load the latest version.
 - Uploaded photos are encrypted with a random **photo master key** that exists only inside your encrypted vault; each photo uses AES-GCM with its own random IV. The Drive folder holds only ciphertext with generic names. Deleting a photo in the app trashes its Drive file.
 - Browsed Drive photos are fetched through the backend only after password unlock, but they remain ordinary unencrypted Drive files — their privacy is whatever your Google account's privacy is.
-- Nothing is stored on the device: closing/locking the tab removes the decrypted notes, photos and keys from memory. If the backend is unreachable, the app shows a clear error and never falls back to saving plain text anywhere.
+- Decrypted notes/photos live only in memory. The one exception is the optional **stay-unlocked session** (below). If the backend is unreachable, the app shows a clear error and never falls back to saving plain text anywhere.
+
+## Stay unlocked (no password on every reload)
+
+- After you unlock, the app can remember this device so **reloading or reopening the page does not ask your password** — until the chosen time ends, you tap **Lock 🔒**, or auto-lock fires after inactivity. All three end the session completely; the password is then asked again.
+- Change it in **Settings → Stay unlocked on this device**: **Off** (ask every reload), **1 day**, **7 days** (default), or **30 days**. Choosing Off clears the saved session immediately.
+- What is saved in the browser's localStorage: the auth token, the vault encryption key, the salts, and the expiry time. **Your password itself is never stored.**
+- ⚠️ **Tradeoff, honestly:** this is a static website with no server login session, so the saved key sits in this browser's storage. Anyone who can use this unlocked phone/browser can open your notes until it locks or expires — and someone with full access to the browser profile could extract the key. On a shared device choose **Off** and tap **Lock** when done. On your own phone with a screen lock, 7 days is a reasonable balance.
+- If the password is changed (on any device), saved sessions on other devices stop working and ask for the new password.
 
 ## Photos
 
@@ -131,7 +139,7 @@ Your password, notes and Sheet stay exactly as they are — no reset, nothing to
 1. **Backend first:** open your Sheet → **Extensions → Apps Script**, select all code, delete it, paste the new `Code.gs`, and save.
 2. **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy.** Keep **Execute as: Me** and **Who has access: Anyone**. Google may ask you to authorize again because the script now also uses Google Drive (for the photos folder) — choose your account, **Advanced → Go to Private Notes (unsafe) → Allow** if shown.
 3. **Then the website:** upload the new `index.html` (and `Code.gs`/`README.md` copies) to your GitHub repo, replacing the old files, and commit. GitHub Pages updates in about a minute.
-4. Open your site, unlock with your **existing** password, and check the new **My photos** and **Drive photos** tabs. Upload one test photo first.
+4. Open your site, unlock with your **existing** password, and check the new **My photos** and **Drive photos** tabs. Upload one test photo first. (Backend v3 + stay-unlocked update: same steps; verify the `/exec` URL returns `"version":3,"initialized":true`, unlock once, then reload — it should open without asking the password. Tap Lock to confirm it asks again.)
 
 ## Everyday use
 
@@ -141,8 +149,13 @@ Your password, notes and Sheet stay exactly as they are — no reset, nothing to
 - **Checklist:** add items inside a note and tick them off.
 - **Search, sort, grid/list:** top bar and filter row.
 - **Photos:** **🔐 My photos** tab to upload/view encrypted photos; **🖼️ Drive photos** tab to browse Drive images read-only.
-- **Settings (⚙️):** theme, accent colour, text size, auto-lock timer, export/import backup, change password.
-- **Lock (🔒):** locks instantly. Auto-lock also kicks in after inactivity (default 5 minutes).
+- **Settings (⚙️):** theme, accent colour, text size, stay-unlocked time, auto-lock timer, export/import backup, change password.
+- **Lock (🔒):** locks instantly and ends the stay-unlocked session. Auto-lock also kicks in after inactivity (default 5 minutes) and likewise ends the session — set auto-lock to **Never** if you only want the stay-unlocked time to control it.
+
+## Troubleshooting
+
+- **"Unknown action." or "Missing photo data." on photos:** this usually means Google is still rolling out a just-deployed backend version. The app now retries once automatically after a few seconds; if it still fails, wait about a minute and try again. If it keeps happening, redeploy the backend (Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy) and confirm opening the `/exec` URL shows `"version":3`.
+- **Password asked on every reload:** check Settings → Stay unlocked is not Off, and that auto-lock (default 5 minutes of inactivity) is not ending the session. Private/incognito browsing also forgets the session when the window closes.
 
 ## Changing the backend code later
 

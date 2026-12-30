@@ -53,7 +53,7 @@ function doGet() {
   return json_({
     ok: true,
     app: 'PrivateNotes',
-    version: 2,
+    version: 3,
     features: ['notes', 'photos', 'drivePhotos'],
     initialized: data.initialized === '1'
   });
@@ -245,17 +245,20 @@ function handleUploadPhoto_(req) {
   if (!validId_(req.id)) {
     return json_({ ok: false, error: 'bad_request', message: 'Invalid photo id.' });
   }
-  if (typeof req.data !== 'string' || !req.data) {
+  // Accept dataB64 as an alias for data (belt-and-braces for older/newer
+  // frontends); the current frontend sends only data.
+  var photoData = (typeof req.data === 'string' && req.data) ? req.data : req.dataB64;
+  if (typeof photoData !== 'string' || !photoData) {
     return json_({ ok: false, error: 'bad_request', message: 'Missing photo data.' });
   }
-  if (req.data.length > MAX_PHOTO_B64_CHARS) {
+  if (photoData.length > MAX_PHOTO_B64_CHARS) {
     return json_({ ok: false, error: 'too_large', message: 'Photo is too large after compression. Try a smaller image.' });
   }
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(req.data)) {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(photoData)) {
     return json_({ ok: false, error: 'bad_request', message: 'Photo data is not valid base64.' });
   }
   var bytes;
-  try { bytes = Utilities.base64Decode(req.data); }
+  try { bytes = Utilities.base64Decode(photoData); }
   catch (err) { return json_({ ok: false, error: 'bad_request', message: 'Photo data could not be decoded.' }); }
   var folder = getPhotosFolder_(true);
   var blob = Utilities.newBlob(bytes, 'application/octet-stream', 'photo-' + req.id + '.bin');

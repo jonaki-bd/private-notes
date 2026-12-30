@@ -203,6 +203,30 @@ code{background:var(--surface2);padding:1px 6px;border-radius:6px;font-size:.9em
   background:var(--text);color:var(--bg);padding:12px 20px;border-radius:999px;z-index:80;
   font-weight:600;box-shadow:var(--shadow);max-width:92vw;text-align:center;
 }
+.tabbar{display:flex;gap:8px;padding:12px 16px 0;max-width:1200px;width:100%;margin:0 auto}
+.tab-btn{flex:1;border:1.5px solid var(--border);background:var(--surface);color:var(--text);
+  border-radius:14px;padding:12px 8px;font-weight:800;font-size:.98em}
+.tab-btn.active{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.photos-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.photos-head h2{margin:0;font-size:1.2em}
+.photos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-top:14px}
+@media(max-width:640px){.photos-grid{grid-template-columns:1fr 1fr}}
+.photo-card{margin:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  overflow:hidden;cursor:pointer;box-shadow:0 2px 10px rgba(60,40,140,.06)}
+.photo-card:hover{box-shadow:var(--shadow)}
+.photo-thumb{aspect-ratio:1/1;background:var(--surface2);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.photo-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.photo-loading{font-size:34px;opacity:.6}
+.photo-card figcaption{padding:9px 11px;font-size:.88em;font-weight:600;word-break:break-word;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.photo-meta{display:block;color:var(--muted);font-weight:500;font-size:.86em;margin-top:2px}
+.viewer{background:var(--surface);border-radius:20px;padding:18px;width:100%;max-width:860px;max-height:94dvh;overflow-y:auto}
+.viewer img{width:100%;max-height:68dvh;object-fit:contain;border-radius:14px;background:var(--surface2)}
+.viewer-loading{text-align:center;color:var(--muted);padding:60px 16px;font-size:1.02em}
+.drive-search{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.drive-search input{flex:1;min-width:180px;padding:11px 14px;border:1.5px solid var(--border);
+  border-radius:999px;background:var(--surface);outline:none}
+.drive-search input:focus{border-color:var(--accent)}
 .banner{margin:12px 16px 0;max-width:1168px;width:calc(100% - 32px);margin-left:auto;margin-right:auto}
 </style>
 </head>
@@ -278,7 +302,7 @@ code{background:var(--surface2);padding:1px 6px;border-radius:6px;font-size:.9em
 <div id="screenApp" class="app hidden">
   <header class="topbar">
     <div class="brand"><span class="dot">📝</span> আমার নোট</div>
-    <div class="search">
+    <div class="search" id="topSearch">
       <span class="icon">🔍</span>
       <input type="text" id="searchInput" placeholder="Search notes, tags…">
     </div>
@@ -289,6 +313,14 @@ code{background:var(--surface2);padding:1px 6px;border-radius:6px;font-size:.9em
   </header>
 
   <div id="appBanner"></div>
+
+  <nav class="tabbar" id="tabBar">
+    <button class="tab-btn active" data-tab="notes" type="button">📝 Notes</button>
+    <button class="tab-btn" data-tab="photos" type="button">🔐 My photos</button>
+    <button class="tab-btn" data-tab="drive" type="button">🖼️ Drive photos</button>
+  </nav>
+
+  <div id="notesView">
 
   <nav class="toolbar" id="filterBar">
     <button class="chip active" data-filter="all" type="button">All</button>
@@ -313,6 +345,62 @@ code{background:var(--surface2);padding:1px 6px;border-radius:6px;font-size:.9em
   </main>
 
   <button class="fab" id="newNoteBtn" type="button">+ New note</button>
+  </div><!-- /notesView -->
+
+  <div id="photosView" class="hidden">
+    <main class="main">
+      <div class="photos-head">
+        <h2>🔐 My photos</h2>
+        <span style="flex:1"></span>
+        <button class="btn" id="uploadPhotosBtn" type="button">⬆ Upload photos</button>
+        <input type="file" id="photoFileInput" accept="image/*" multiple class="hidden">
+      </div>
+      <p class="hint">Photos you upload here are compressed and <strong>encrypted in your browser</strong> before they go to your Google Drive folder “Private Notes Photos”. Drive only sees scrambled files — only your password can open them. Originals over 15 MB are refused; photos are resized to max 1600px.</p>
+      <div id="uploadStatus"></div>
+      <div id="photosGrid" class="photos-grid"></div>
+      <div id="photosEmpty" class="empty hidden">
+        <div class="big">🖼️</div>
+        <div>No photos yet. Tap “⬆ Upload photos” to add your first one.</div>
+      </div>
+    </main>
+  </div>
+
+  <div id="driveView" class="hidden">
+    <main class="main">
+      <div class="photos-head"><h2>🖼️ Drive photos</h2></div>
+      <p class="hint">These are image files already in your Google Drive, shown here read-only. They are your normal Drive files — <strong>not encrypted by this app</strong> — and this page never changes or deletes them. Photos larger than 15 MB must be opened in Google Drive itself.</p>
+      <div class="drive-search">
+        <input type="text" id="driveSearchInput" placeholder="Search Drive photos by name…">
+        <button class="btn ghost" id="driveSearchBtn" type="button">Search</button>
+      </div>
+      <div id="driveStatus" style="margin-top:12px"></div>
+      <div id="driveGrid" class="photos-grid"></div>
+      <div style="text-align:center;margin-top:18px">
+        <button class="btn ghost hidden" id="driveLoadMore" type="button">Load more</button>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ============ PHOTO VIEWER ============ -->
+<div id="viewerBackdrop" class="modal-backdrop hidden">
+  <div class="viewer">
+    <div class="editor-head">
+      <button class="tool-btn" id="viewerClose" type="button">← Back</button>
+      <span class="spacer"></span>
+      <button class="tool-btn" id="viewerDownload" type="button">⬇ Download</button>
+      <button class="tool-btn danger hidden" id="viewerDelete" type="button">🗑️ Delete</button>
+    </div>
+    <img id="viewerImg" alt="Photo" class="hidden">
+    <div id="viewerLoading" class="viewer-loading">Loading photo…</div>
+    <h3 id="viewerTitle" style="margin:14px 0 2px;word-break:break-word"></h3>
+    <p class="hint" id="viewerMeta"></p>
+    <div class="ed-row hidden" id="viewerCaptionRow">
+      <label for="viewerCaption">Caption</label>
+      <input type="text" id="viewerCaption" placeholder="Write a caption… (encrypted)">
+      <button class="btn ghost small" id="viewerCaptionSave" type="button">Save caption</button>
+    </div>
+  </div>
 </div>
 
 <!-- ============ EDITOR ============ -->
@@ -391,7 +479,7 @@ code{background:var(--surface2);padding:1px 6px;border-radius:6px;font-size:.9em
     </div>
     <hr style="border:none;border-top:1px solid var(--border);margin:20px 0">
     <h3>Backup</h3>
-    <p class="hint">Export downloads a JSON file with your notes <strong>in plain text</strong>. Keep that file private. Import merges notes from a backup file into this vault.</p>
+    <p class="hint">Export downloads a JSON file with your notes and photo details <strong>in plain text</strong> (the photo files themselves stay encrypted in your Google Drive). Keep that file private — it also contains the photo key. Import merges notes and photo details from a backup file into this vault.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
       <button class="btn ghost small" id="exportBtn" type="button">⬇ Export backup</button>
       <button class="btn ghost small" id="importBtn" type="button">⬆ Import backup</button>
@@ -436,7 +524,7 @@ const NOTE_COLORS = ['#6d4bd8','#e05299','#f2994a','#f2c94c','#27ae60','#2d9cdb'
 const ACCENTS = ['#6d4bd8','#2d9cdb','#27ae60','#e05299','#f2994a','#eb5757','#0f766e','#334155'];
 
 /* ---------------- state (memory only; never localStorage) ---------------- */
-let vault = null;          // decrypted {notes:[], settings:{}}
+let vault = null;          // decrypted {notes:[], photos:[], photoKey, settings:{}}
 let encKey = null;         // CryptoKey, memory only
 let authToken = null;      // derived separately from encKey, memory only
 let saltAuth = null, saltEnc = null, iterations = PBKDF2_ITERATIONS;
@@ -527,12 +615,21 @@ async function api(payload){
 
 /* ---------------- vault defaults / settings ---------------- */
 function defaultVault(){
-  return { notes:[], settings:{ theme:'system', accent:'#6d4bd8', textSize:16, view:'grid', sort:'updated', autoLock:5 } };
+  // photoKey: random master key for uploaded photos. It lives only inside
+  // this encrypted vault, so changing the password (which re-encrypts the
+  // vault) never breaks existing photos.
+  return { notes:[], photos:[], photoKey:randomB64(32),
+    settings:{ theme:'system', accent:'#6d4bd8', textSize:16, view:'grid', sort:'updated', autoLock:5 } };
 }
 function normalizeVault(v){
   const d = defaultVault();
   if (!v || typeof v !== 'object') return d;
   if (!Array.isArray(v.notes)) v.notes = [];
+  // Backward compatibility: vaults created before photos existed have no
+  // photos/photoKey. normalizePhotos (photo script) fills safe defaults;
+  // a missing photoKey is generated+saved on first photo upload.
+  if (typeof normalizePhotos === 'function') normalizePhotos(v);
+  else { if (!Array.isArray(v.photos)) v.photos = []; if (!v.photoKey) v.photoKey = null; }
   v.settings = Object.assign(d.settings, v.settings || {});
   v.notes.forEach(n => {
     n.title = n.title || ''; n.body = n.body || '';
@@ -708,6 +805,7 @@ function enterApp(){
   dirty = false; setSaveState('');
   $('appBanner').innerHTML = '';
   applySettings(); renderAll(); show('screenApp');
+  if (window.onVaultEnter) window.onVaultEnter();
 }
 function lockNow(reason){
   vault = null; encKey = null; authToken = null; editingId = null; dirty = false;
@@ -715,6 +813,7 @@ function lockNow(reason){
   $('editorBackdrop').classList.add('hidden');
   $('settingsBackdrop').classList.add('hidden');
   $('notesGrid').innerHTML = ''; $('searchInput').value = '';
+  if (window.onVaultLock) window.onVaultLock();
   document.documentElement.dataset.theme =
     window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   show('screenUnlock');
@@ -999,10 +1098,11 @@ $('setAutoLock').addEventListener('change', e => { vault.settings.autoLock = Num
 
 /* export / import */
 $('exportBtn').addEventListener('click', () => {
-  if (!confirm('The backup file will contain your notes in PLAIN TEXT (not encrypted). Anyone with the file can read them. Continue?')) return;
+  if (!confirm('The backup file will contain your notes and photo details in PLAIN TEXT (not encrypted), including the photo key. The photo files themselves stay encrypted in your Google Drive. Anyone with this backup file can read your notes. Continue?')) return;
   const payload = {
     app:'PrivateNotes', exportedAt:new Date().toISOString(),
-    notes: vault.notes, settings: vault.settings
+    notes: vault.notes, photos: vault.photos, photoKey: vault.photoKey,
+    settings: vault.settings
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
   const a = document.createElement('a');
@@ -1029,8 +1129,30 @@ $('importFile').addEventListener('change', async e => {
       n.checklist.forEach(c => { if (!c.id) c.id = uid(); });
       vault.notes.push(n); added++;
     });
+    // Photo metadata (image files themselves stay in Drive). Only adopt
+    // the backup's photo key if this vault has none or it is the same key;
+    // a different key could never decrypt those files.
+    let photosAdded = 0, photosSkipped = 0;
+    const incomingPhotos = Array.isArray(data.photos) ? data.photos : [];
+    if (incomingPhotos.length) {
+      if (!vault.photoKey && data.photoKey) vault.photoKey = data.photoKey;
+      if (data.photoKey && vault.photoKey !== data.photoKey) {
+        photosSkipped = incomingPhotos.length;
+      } else {
+        const havePhotoIds = new Set(vault.photos.map(p => p.id));
+        incomingPhotos.forEach(raw => {
+          if (!raw || typeof raw !== 'object' || !raw.id || !raw.fileId || !raw.iv) { photosSkipped++; return; }
+          if (havePhotoIds.has(raw.id)) { photosSkipped++; return; }
+          vault.photos.push(raw); photosAdded++;
+        });
+        normalizePhotos(vault);
+      }
+    }
     markDirty(); renderAll(); saveNow();
-    toast('Imported ' + added + ' note' + (added === 1 ? '' : 's') + ' ⬆');
+    if (typeof renderPhotos === 'function') renderPhotos();
+    toast('Imported ' + added + ' note' + (added === 1 ? '' : 's') +
+      (photosAdded ? ' + ' + photosAdded + ' photo detail' + (photosAdded === 1 ? '' : 's') : '') + ' ⬆');
+    if (photosSkipped) alert(photosSkipped + ' photo detail(s) were skipped (already present, incomplete, or encrypted with a different photo key). Photo files themselves always stay in Google Drive.');
   } catch (err) {
     alert('Import failed: ' + err.message);
   }
@@ -1047,6 +1169,9 @@ $('changePwBtn').addEventListener('click', async () => {
     const curToken = await deriveAuthToken(cur, saltAuth, iterations);
     if (curToken !== authToken) { setMsg($('changePwMsg'), 'error', 'Current password is wrong.'); return; }
     if (dirty) await saveNow();
+    // The vault (including photoKey + photo metadata) is re-encrypted with
+    // the new password; photo files keep their existing photo key, so all
+    // uploaded photos keep working after a password change.
     const newSaltAuth = randomB64(16), newSaltEnc = randomB64(16);
     const newToken = await deriveAuthToken(next, newSaltAuth, PBKDF2_ITERATIONS);
     const newKey = await deriveEncKey(next, newSaltEnc, PBKDF2_ITERATIONS);
@@ -1071,5 +1196,420 @@ $('changePwBtn').addEventListener('click', async () => {
 /* ---------------- start ---------------- */
 boot();
 </script>
+<script>
+'use strict';
+/* ================================================================
+   PHOTOS
+   - "My photos": uploaded here, compressed + encrypted in the browser
+     with a random photo master key stored inside the encrypted vault,
+     ciphertext files live in Drive folder "Private Notes Photos".
+     Password change re-encrypts only the vault, so the photo key (and
+     therefore every photo) survives it unchanged.
+   - "Drive photos": read-only browsing of existing Google Drive images
+     through the backend. Those are normal, unencrypted Drive files.
+   ================================================================ */
+let currentTab = 'notes';
+let photoKeyObj = null;                 // CryptoKey for photo master key
+const photoUrlCache = new Map();        // photo id -> object URL (decrypted)
+const driveThumbCache = new Map();      // drive fileId -> object URL
+let driveState = { query:'', nextPageToken:'', loaded:false, loading:false, files:[] };
+let viewerState = null;                 // {kind:'photo'|'drive', id/fileId, url, name}
+
+/* PHOTO-CRYPTO-START (pure helpers, unit-tested) */
+async function importPhotoKey(photoKeyB64){
+  return crypto.subtle.importKey('raw', b64ToBytes(photoKeyB64), { name:'AES-GCM' }, false, ['encrypt','decrypt']);
+}
+async function encryptPhotoBytes(key, photoId, bytes){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt(
+    { name:'AES-GCM', iv, additionalData:new TextEncoder().encode(photoId) }, key, bytes);
+  return { iv:bytesToB64(iv), data:bytesToB64(data) };
+}
+async function decryptPhotoBytes(key, photoId, ivB64, dataB64){
+  const plain = await crypto.subtle.decrypt(
+    { name:'AES-GCM', iv:b64ToBytes(ivB64), additionalData:new TextEncoder().encode(photoId) },
+    key, b64ToBytes(dataB64));
+  return new Uint8Array(plain);
+}
+function normalizePhotos(v){
+  if (!Array.isArray(v.photos)) v.photos = [];
+  v.photos = v.photos.filter(p => p && typeof p === 'object' && p.id && p.fileId && p.iv);
+  v.photos.forEach(p => {
+    p.name = p.name || 'Photo'; p.mime = p.mime || 'image/jpeg';
+    p.size = Number(p.size) || 0; p.caption = p.caption || '';
+    p.createdAt = p.createdAt || Date.now();
+    p.width = Number(p.width) || 0; p.height = Number(p.height) || 0;
+  });
+  if (typeof v.photoKey !== 'string' || !v.photoKey) v.photoKey = null;
+  return v;
+}
+/* PHOTO-CRYPTO-END */
+
+function fmtBytes(n){
+  if (!n) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+  return (n / 1024 / 1024).toFixed(1) + ' MB';
+}
+function b64ToObjectUrl(b64, mime){
+  return URL.createObjectURL(new Blob([b64ToBytes(b64)], { type:mime || 'image/jpeg' }));
+}
+async function getPhotoKey(){
+  if (!vault.photoKey) return null;
+  if (!photoKeyObj) photoKeyObj = await importPhotoKey(vault.photoKey);
+  return photoKeyObj;
+}
+/* Old vaults have no photoKey: generate one and SAVE the vault first, so an
+   uploaded photo can never end up encrypted with a key that was not stored. */
+async function ensurePhotoKeySaved(){
+  if (vault.photoKey) return true;
+  vault.photoKey = randomB64(32);
+  photoKeyObj = null;
+  markDirty();
+  await saveNow();
+  if (dirty) { // save failed or conflicted — do not upload with an unsaved key
+    vault.photoKey = null;
+    return false;
+  }
+  return true;
+}
+
+/* ---------------- tabs ---------------- */
+function switchTab(tab){
+  currentTab = tab;
+  document.querySelectorAll('#tabBar [data-tab]').forEach(b =>
+    b.classList.toggle('active', b.dataset.tab === tab));
+  $('notesView').classList.toggle('hidden', tab !== 'notes');
+  $('photosView').classList.toggle('hidden', tab !== 'photos');
+  $('driveView').classList.toggle('hidden', tab !== 'drive');
+  $('topSearch').classList.toggle('hidden', tab !== 'notes');
+  $('viewBtn').classList.toggle('hidden', tab !== 'notes');
+  if (tab === 'photos') renderPhotos();
+  if (tab === 'drive' && !driveState.loaded) loadDrivePhotos(true);
+}
+document.querySelectorAll('#tabBar [data-tab]').forEach(btn =>
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+/* ---------------- my photos: gallery ---------------- */
+function renderPhotos(){
+  if (!vault) return;
+  const grid = $('photosGrid');
+  const list = [...vault.photos].sort((a, b) => b.createdAt - a.createdAt);
+  $('photosEmpty').classList.toggle('hidden', list.length > 0);
+  grid.innerHTML = list.map(p =>
+    '<figure class="photo-card" data-id="' + esc(p.id) + '">' +
+      '<div class="photo-thumb" data-thumb="' + esc(p.id) + '"><span class="photo-loading">🔐</span></div>' +
+      '<figcaption>' + esc(p.caption || p.name) +
+        '<span class="photo-meta">' + fmtDate(p.createdAt) + (p.size ? ' · ' + fmtBytes(p.size) : '') + '</span>' +
+      '</figcaption></figure>').join('');
+  grid.querySelectorAll('.photo-card').forEach(card =>
+    card.addEventListener('click', () => openPhotoViewer(card.dataset.id)));
+  list.forEach(p => loadPhotoThumb(p));
+}
+async function fetchPhotoUrl(photo){
+  if (photoUrlCache.has(photo.id)) return photoUrlCache.get(photo.id);
+  const key = await getPhotoKey();
+  if (!key) throw new Error('Photo key missing from vault.');
+  const res = await api({ action:'getPhoto', authToken, fileId:photo.fileId });
+  if (!res.ok) throw new Error(res.message || 'Could not load photo.');
+  const bytes = await decryptPhotoBytes(key, photo.id, photo.iv, res.data);
+  const url = URL.createObjectURL(new Blob([bytes], { type:photo.mime || 'image/jpeg' }));
+  photoUrlCache.set(photo.id, url);
+  return url;
+}
+const thumbQueue = [];
+let thumbActive = 0;
+function loadPhotoThumb(photo){
+  thumbQueue.push(photo);
+  pumpThumbQueue();
+}
+function pumpThumbQueue(){
+  while (thumbActive < 3 && thumbQueue.length) {
+    const photo = thumbQueue.shift();
+    thumbActive++;
+    fetchPhotoUrl(photo)
+      .then(url => {
+        const el = document.querySelector('[data-thumb="' + CSS.escape(photo.id) + '"]');
+        if (el) el.innerHTML = '<img alt="" src="' + url + '">';
+      })
+      .catch(() => {
+        const el = document.querySelector('[data-thumb="' + CSS.escape(photo.id) + '"]');
+        if (el) el.innerHTML = '<span class="photo-loading" title="Could not load">⚠️</span>';
+      })
+      .finally(() => { thumbActive--; pumpThumbQueue(); });
+  }
+}
+
+/* ---------------- my photos: upload ---------------- */
+const MAX_ORIGINAL_BYTES = 15 * 1024 * 1024;
+const MAX_PHOTO_DIM = 1600;
+async function compressImage(file){
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); }
+  catch (e) { throw new Error('This image format cannot be opened in the browser (HEIC photos often fail — convert to JPG first).'); }
+  const scale = Math.min(1, MAX_PHOTO_DIM / Math.max(bitmap.width, bitmap.height));
+  const w = Math.max(1, Math.round(bitmap.width * scale));
+  const h = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); // flatten transparency
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  if (bitmap.close) bitmap.close();
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('Could not compress this image.');
+  return { blob, width:w, height:h };
+}
+$('uploadPhotosBtn').addEventListener('click', () => $('photoFileInput').click());
+$('photoFileInput').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  const status = $('uploadStatus');
+  const btn = $('uploadPhotosBtn');
+  btn.disabled = true;
+  if (!(await ensurePhotoKeySaved())) {
+    status.innerHTML = '<div class="msg error">Could not save the photo encryption key to your Sheet, so upload was stopped. Check your connection / resolve the save problem above, then try again.</div>';
+    btn.disabled = false;
+    return;
+  }
+  if (dirty) { await saveNow(); }
+  if (dirty) {
+    status.innerHTML = '<div class="msg error">Your notes could not be saved to the Sheet yet, so upload was stopped to keep everything consistent. Resolve the save problem above, then try again.</div>';
+    btn.disabled = false;
+    return;
+  }
+  const key = await getPhotoKey();
+  const lines = files.map((f, i) => ({ i, name:f.name, text:'Waiting…' }));
+  const paint = () => {
+    status.innerHTML = '<div class="msg ok">' + lines.map(l =>
+      esc(l.name) + ' — ' + esc(l.text)).join('<br>') + '</div>';
+  };
+  paint();
+  let done = 0;
+  for (const [i, file] of files.entries()) {
+    try {
+      if (!file.type.startsWith('image/')) throw new Error('Not an image file.');
+      if (file.size > MAX_ORIGINAL_BYTES) throw new Error('Larger than 15 MB — please choose a smaller photo.');
+      lines[i].text = 'Compressing…'; paint();
+      const { blob, width, height } = await compressImage(file);
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const id = uid();
+      lines[i].text = 'Encrypting & uploading…'; paint();
+      const enc = await encryptPhotoBytes(key, id, bytes);
+      const res = await api({ action:'uploadPhoto', authToken, id, data:enc.data });
+      if (!res.ok) throw new Error(res.message || 'Upload failed.');
+      vault.photos.push({
+        id, fileId:res.fileId, iv:enc.iv, name:file.name, mime:'image/jpeg',
+        size:bytes.length, width, height, caption:'', createdAt:Date.now()
+      });
+      // Save metadata after every photo so a failure mid-batch loses nothing.
+      markDirty(); await saveNow();
+      if (dirty) throw new Error('Photo uploaded but its details could not be saved to the Sheet. Keep this tab open; saving will retry.');
+      photoUrlCache.set(id, URL.createObjectURL(blob));
+      lines[i].text = 'Saved ✓ (' + fmtBytes(bytes.length) + ')';
+      done++;
+    } catch (err) {
+      lines[i].text = '⚠️ ' + err.message;
+    }
+    paint();
+    renderPhotos();
+  }
+  btn.disabled = false;
+  if (done) toast(done + ' photo' + (done === 1 ? '' : 's') + ' saved 🔐');
+});
+
+/* ---------------- viewer (shared) ---------------- */
+function openViewer(state){
+  viewerState = state;
+  $('viewerImg').src = state.url || '';
+  $('viewerImg').classList.toggle('hidden', !state.url);
+  $('viewerLoading').classList.toggle('hidden', !!state.url);
+  $('viewerTitle').textContent = state.title || '';
+  $('viewerMeta').textContent = state.meta || '';
+  $('viewerCaptionRow').classList.toggle('hidden', state.kind !== 'photo');
+  $('viewerDelete').classList.toggle('hidden', state.kind !== 'photo');
+  if (state.kind === 'photo') $('viewerCaption').value = state.caption || '';
+  $('viewerBackdrop').classList.remove('hidden');
+}
+function closeViewer(){
+  viewerState = null;
+  $('viewerBackdrop').classList.add('hidden');
+  $('viewerImg').removeAttribute('src');
+}
+$('viewerClose').addEventListener('click', closeViewer);
+$('viewerBackdrop').addEventListener('click', e => { if (e.target === $('viewerBackdrop')) closeViewer(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && viewerState) closeViewer();
+});
+$('viewerDownload').addEventListener('click', () => {
+  if (!viewerState || !viewerState.url) return;
+  const a = document.createElement('a');
+  a.href = viewerState.url;
+  a.download = viewerState.downloadName || 'photo.jpg';
+  a.click();
+});
+async function openPhotoViewer(id){
+  const photo = vault.photos.find(p => p.id === id);
+  if (!photo) return;
+  openViewer({
+    kind:'photo', id, url:photoUrlCache.get(id) || '', title:photo.name,
+    meta:fmtDate(photo.createdAt) + (photo.size ? ' · ' + fmtBytes(photo.size) : '') +
+      (photo.width ? ' · ' + photo.width + '×' + photo.height : '') + ' · 🔐 Encrypted',
+    caption:photo.caption, downloadName:photo.name.replace(/\.[^.]+$/, '') + '.jpg'
+  });
+  if (!photoUrlCache.has(id)) {
+    try {
+      const url = await fetchPhotoUrl(photo);
+      if (viewerState && viewerState.id === id) openViewer({ ...viewerState, url });
+    } catch (err) {
+      $('viewerLoading').textContent = '⚠️ ' + err.message;
+    }
+  }
+}
+$('viewerCaptionSave').addEventListener('click', async () => {
+  if (!viewerState || viewerState.kind !== 'photo') return;
+  const photo = vault.photos.find(p => p.id === viewerState.id);
+  if (!photo) return;
+  photo.caption = $('viewerCaption').value.trim();
+  markDirty(); await saveNow();
+  renderPhotos();
+  toast(dirty ? 'Caption will save when connection returns' : 'Caption saved ✓');
+});
+$('viewerDelete').addEventListener('click', async () => {
+  if (!viewerState || viewerState.kind !== 'photo') return;
+  const photo = vault.photos.find(p => p.id === viewerState.id);
+  if (!photo) return;
+  if (!confirm('Delete this photo forever? The encrypted file in Google Drive will be moved to trash.')) return;
+  const btn = $('viewerDelete'); btn.disabled = true;
+  try {
+    const res = await api({ action:'deletePhoto', authToken, fileId:photo.fileId });
+    if (!res.ok) throw new Error(res.message || 'Delete failed.');
+    vault.photos = vault.photos.filter(p => p.id !== photo.id);
+    if (photoUrlCache.has(photo.id)) { URL.revokeObjectURL(photoUrlCache.get(photo.id)); photoUrlCache.delete(photo.id); }
+    markDirty(); await saveNow();
+    closeViewer(); renderPhotos();
+    toast('Photo deleted 🗑️');
+  } catch (err) {
+    alert('Delete failed: ' + err.message);
+  } finally { btn.disabled = false; }
+});
+
+/* ---------------- drive photos (read-only) ---------------- */
+async function loadDrivePhotos(reset){
+  if (driveState.loading || !vault) return;
+  if (reset) {
+    driveState.files = []; driveState.nextPageToken = '';
+    driveState.query = $('driveSearchInput').value.trim();
+    $('driveGrid').innerHTML = '';
+  }
+  driveState.loading = true;
+  $('driveStatus').innerHTML = '<div class="msg ok">Loading your Drive photos…</div>';
+  $('driveLoadMore').classList.add('hidden');
+  try {
+    const res = await api({
+      action:'listDrivePhotos', authToken,
+      query:driveState.query, pageToken:driveState.nextPageToken
+    });
+    if (!res.ok) throw new Error(res.message || 'Could not list Drive photos.');
+    driveState.loaded = true;
+    driveState.files = driveState.files.concat(res.files);
+    driveState.nextPageToken = res.nextPageToken || '';
+    $('driveStatus').innerHTML = driveState.files.length ? '' :
+      '<div class="msg warn">No image files found in your Google Drive' +
+      (driveState.query ? ' matching “' + esc(driveState.query) + '”' : '') + '.</div>';
+    $('driveLoadMore').classList.toggle('hidden', !driveState.nextPageToken);
+    renderDrivePhotos(res.files);
+  } catch (err) {
+    $('driveStatus').innerHTML = '<div class="msg error">' + esc(err.message) + '</div>';
+  } finally { driveState.loading = false; }
+}
+function renderDrivePhotos(newFiles){
+  const grid = $('driveGrid');
+  newFiles.forEach(f => {
+    const fig = document.createElement('figure');
+    fig.className = 'photo-card';
+    fig.innerHTML =
+      '<div class="photo-thumb" data-drive-thumb="' + esc(f.fileId) + '"><span class="photo-loading">🖼️</span></div>' +
+      '<figcaption>' + esc(f.name) +
+        '<span class="photo-meta">' + fmtDate(new Date(f.updatedAt).getTime()) +
+        (f.size ? ' · ' + fmtBytes(f.size) : '') + '</span></figcaption>';
+    fig.addEventListener('click', () => openDriveViewer(f));
+    grid.appendChild(fig);
+    loadDriveThumb(f);
+  });
+}
+const driveThumbQueue = [];
+let driveThumbActive = 0;
+function loadDriveThumb(file){
+  if (driveThumbCache.has(file.fileId)) { paintDriveThumb(file.fileId); return; }
+  driveThumbQueue.push(file); pumpDriveThumbQueue();
+}
+function paintDriveThumb(fileId){
+  const el = document.querySelector('[data-drive-thumb="' + CSS.escape(fileId) + '"]');
+  if (el && driveThumbCache.has(fileId)) el.innerHTML = '<img alt="" src="' + driveThumbCache.get(fileId) + '">';
+}
+function pumpDriveThumbQueue(){
+  while (driveThumbActive < 3 && driveThumbQueue.length) {
+    const file = driveThumbQueue.shift();
+    driveThumbActive++;
+    api({ action:'getDrivePhoto', authToken, fileId:file.fileId, thumbnail:true })
+      .then(res => {
+        if (!res.ok) throw new Error(res.message || 'No thumbnail');
+        driveThumbCache.set(file.fileId, b64ToObjectUrl(res.data, res.mime));
+        paintDriveThumb(file.fileId);
+      })
+      .catch(() => { /* keep placeholder; full view may still work */ })
+      .finally(() => { driveThumbActive--; pumpDriveThumbQueue(); });
+  }
+}
+async function openDriveViewer(file){
+  openViewer({
+    kind:'drive', fileId:file.fileId, url:driveThumbCache.get(file.fileId) || '',
+    title:file.name,
+    meta:fmtDate(new Date(file.updatedAt).getTime()) + (file.size ? ' · ' + fmtBytes(file.size) : '') +
+      ' · Google Drive (not encrypted by this app, read-only)',
+    downloadName:file.name
+  });
+  try {
+    const res = await api({ action:'getDrivePhoto', authToken, fileId:file.fileId, thumbnail:false });
+    if (!res.ok) throw new Error(res.message || 'Could not load this photo.');
+    const url = b64ToObjectUrl(res.data, res.mime);
+    if (viewerState && viewerState.fileId === file.fileId) {
+      viewerState.url = url;
+      $('viewerImg').src = url;
+      $('viewerImg').classList.remove('hidden');
+      $('viewerLoading').classList.add('hidden');
+    }
+  } catch (err) {
+    if (viewerState && viewerState.fileId === file.fileId && !viewerState.url) {
+      $('viewerLoading').textContent = '⚠️ ' + err.message;
+    } else {
+      toast('⚠️ ' + err.message);
+    }
+  }
+}
+$('driveSearchBtn').addEventListener('click', () => loadDrivePhotos(true));
+$('driveSearchInput').addEventListener('keydown', e => { if (e.key === 'Enter') loadDrivePhotos(true); });
+$('driveLoadMore').addEventListener('click', () => loadDrivePhotos(false));
+
+/* ---------------- enter / lock hooks ---------------- */
+window.onVaultEnter = function(){
+  switchTab('notes'); // photo thumbnails load lazily when the tab is opened
+};
+window.onVaultLock = function(){
+  photoKeyObj = null;
+  photoUrlCache.forEach(u => URL.revokeObjectURL(u)); photoUrlCache.clear();
+  driveThumbCache.forEach(u => URL.revokeObjectURL(u)); driveThumbCache.clear();
+  thumbQueue.length = 0; driveThumbQueue.length = 0;
+  driveState = { query:'', nextPageToken:'', loaded:false, loading:false, files:[] };
+  $('photosGrid').innerHTML = ''; $('driveGrid').innerHTML = '';
+  $('uploadStatus').innerHTML = ''; $('driveStatus').innerHTML = '';
+  $('driveSearchInput').value = '';
+  closeViewer();
+  switchTab('notes');
+};
+</script>
+
 </body>
 </html>

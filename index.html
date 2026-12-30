@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6d4bd8">
+<title>আমার নোট · Private Notes</title>
+<style>
+:root{
+  --accent:#6d4bd8; --accent-ink:#fff;
+  --bg:#f4f2fb; --surface:#ffffff; --surface2:#efeafd;
+  --text:#1d1a2b; --muted:#6b6580; --border:#e2dcf5;
+  --danger:#c0392b; --ok:#1e8e5a; --warn-bg:#fff6e0; --warn-text:#7a5a00;
+  --radius:16px; --font-size:16px;
+  --shadow:0 10px 30px rgba(60,40,140,.12);
+}
+html[data-theme="dark"]{
+  --bg:#14111f; --surface:#1e1a30; --surface2:#282140;
+  --text:#f0ecff; --muted:#a79fc4; --border:#372e57;
+  --warn-bg:#3a2f10; --warn-text:#ffd97a;
+  --shadow:0 10px 30px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Bengali",sans-serif;
+  background:var(--bg); color:var(--text); font-size:var(--font-size);
+  min-height:100dvh;
+}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.hidden{display:none!important}
+
+/* ---------- auth screens ---------- */
+.auth-wrap{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px}
+.auth-card{
+  width:100%;max-width:420px;background:var(--surface);border:1px solid var(--border);
+  border-radius:24px;box-shadow:var(--shadow);padding:32px 28px;
+}
+.auth-logo{
+  width:64px;height:64px;border-radius:18px;margin:0 auto 14px;
+  background:linear-gradient(135deg,var(--accent),#9b6bff);
+  display:flex;align-items:center;justify-content:center;font-size:32px;color:#fff;
+}
+.auth-card h1{margin:0;text-align:center;font-size:26px}
+.auth-card .sub{text-align:center;color:var(--muted);margin:6px 0 22px}
+.field{margin-bottom:14px}
+.field label{display:block;font-weight:600;margin-bottom:6px;font-size:.92em}
+.field input[type="password"],.field input[type="text"],.field select{
+  width:100%;padding:12px 14px;border:1.5px solid var(--border);border-radius:12px;
+  background:var(--bg);outline:none;
+}
+.field input:focus,.field select:focus{border-color:var(--accent)}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  border:none;border-radius:12px;padding:12px 18px;font-weight:700;
+  background:var(--accent);color:var(--accent-ink);transition:opacity .15s,transform .1s;
+}
+.btn:hover{opacity:.92}.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.block{width:100%}
+.btn.ghost{background:var(--surface2);color:var(--text)}
+.btn.danger{background:var(--danger);color:#fff}
+.btn.small{padding:8px 12px;font-size:.9em;border-radius:10px}
+.msg{border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:.95em;line-height:1.45}
+.msg.error{background:#fdecea;color:#8c1f14}
+html[data-theme="dark"] .msg.error{background:#3d1712;color:#ffb4a6}
+.msg.warn{background:var(--warn-bg);color:var(--warn-text)}
+.msg.ok{background:#e6f6ee;color:#0d5c37}
+html[data-theme="dark"] .msg.ok{background:#10301f;color:#8fe3b6}
+.strength{height:6px;border-radius:3px;background:var(--border);overflow:hidden;margin-top:8px}
+.strength>div{height:100%;width:0;background:var(--danger);transition:width .2s,background .2s}
+.hint{color:var(--muted);font-size:.88em;margin-top:6px}
+ol.setup-steps{line-height:1.7;padding-left:22px;margin:10px 0}
+code{background:var(--surface2);padding:1px 6px;border-radius:6px;font-size:.9em;word-break:break-all}
+
+/* ---------- app layout ---------- */
+.app{display:flex;flex-direction:column;min-height:100dvh}
+.topbar{
+  position:sticky;top:0;z-index:30;background:var(--surface);
+  border-bottom:1px solid var(--border);padding:12px 16px;
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
+.topbar .brand{font-weight:800;font-size:1.15em;display:flex;align-items:center;gap:8px}
+.topbar .brand .dot{
+  width:34px;height:34px;border-radius:10px;color:#fff;font-size:18px;
+  background:linear-gradient(135deg,var(--accent),#9b6bff);
+  display:flex;align-items:center;justify-content:center;
+}
+.search{flex:1;min-width:160px;position:relative}
+.search input{
+  width:100%;padding:11px 14px 11px 38px;border:1.5px solid var(--border);
+  border-radius:999px;background:var(--bg);outline:none;
+}
+.search input:focus{border-color:var(--accent)}
+.search .icon{position:absolute;left:13px;top:50%;transform:translateY(-50%);opacity:.55}
+.icon-btn{
+  border:1px solid var(--border);background:var(--surface);border-radius:12px;
+  width:42px;height:42px;display:inline-flex;align-items:center;justify-content:center;font-size:18px;
+}
+.icon-btn:hover{background:var(--surface2)}
+.save-state{color:var(--muted);font-size:.85em;min-width:74px;text-align:right}
+.save-state.error{color:var(--danger);font-weight:700}
+.toolbar{
+  display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+  padding:12px 16px 4px;max-width:1200px;width:100%;margin:0 auto;
+}
+.chip{
+  border:1.5px solid var(--border);background:var(--surface);color:var(--text);
+  border-radius:999px;padding:7px 14px;font-weight:600;font-size:.92em;
+}
+.chip.active{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.toolbar select{
+  margin-left:auto;padding:8px 10px;border:1.5px solid var(--border);
+  border-radius:10px;background:var(--surface);
+}
+.main{flex:1;width:100%;max-width:1200px;margin:0 auto;padding:14px 16px 110px}
+.notes{display:grid;gap:14px}
+.notes.grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.notes.list{grid-template-columns:1fr}
+.note-card{
+  background:var(--surface);border:1px solid var(--border);border-top:6px solid var(--note-color,var(--accent));
+  border-radius:var(--radius);padding:16px;cursor:pointer;box-shadow:0 2px 10px rgba(60,40,140,.06);
+  display:flex;flex-direction:column;gap:8px;min-height:120px;
+}
+.note-card:hover{box-shadow:var(--shadow)}
+.note-card h3{margin:0;font-size:1.05em;word-break:break-word}
+.note-card .preview{
+  color:var(--muted);white-space:pre-wrap;word-break:break-word;flex:1;
+  display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;
+}
+.note-card .meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:.82em;color:var(--muted)}
+.tag{background:var(--surface2);border-radius:999px;padding:2px 9px;font-weight:600;color:var(--text)}
+.empty{text-align:center;color:var(--muted);padding:70px 20px}
+.empty .big{font-size:52px;margin-bottom:10px}
+.fab{
+  position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:40;
+  border:none;border-radius:999px;padding:16px 24px;font-weight:800;font-size:1.02em;
+  background:var(--accent);color:var(--accent-ink);box-shadow:var(--shadow);
+}
+
+/* ---------- editor ---------- */
+.editor-backdrop{
+  position:fixed;inset:0;background:rgba(20,14,40,.55);z-index:50;
+  display:flex;align-items:stretch;justify-content:center;
+}
+.editor{
+  background:var(--surface);width:100%;max-width:760px;margin:auto;
+  max-height:94dvh;overflow-y:auto;border-radius:22px;padding:20px;
+  border-top:8px solid var(--note-color,var(--accent));
+}
+@media(max-width:640px){
+  .editor{max-height:100dvh;height:100dvh;border-radius:0;margin:0}
+  .notes.grid{grid-template-columns:1fr 1fr}
+  .save-state{display:none}
+}
+@media(max-width:420px){.notes.grid{grid-template-columns:1fr}}
+.editor-head{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.editor-head .spacer{flex:1}
+.tool-btn{
+  border:1px solid var(--border);background:var(--surface);border-radius:10px;
+  padding:8px 11px;font-weight:600;font-size:.92em;
+}
+.tool-btn.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.tool-btn.danger{color:var(--danger)}
+#edTitle{
+  width:100%;border:none;outline:none;background:transparent;
+  font-size:1.45em;font-weight:800;padding:6px 2px;
+}
+#edBody{
+  width:100%;border:none;outline:none;background:transparent;resize:vertical;
+  min-height:180px;line-height:1.6;padding:6px 2px;
+}
+.ed-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.ed-row label{font-weight:600;font-size:.92em}
+.ed-row input[type="text"],.ed-row input[type="datetime-local"]{
+  flex:1;min-width:180px;padding:10px 12px;border:1.5px solid var(--border);
+  border-radius:10px;background:var(--bg);outline:none;
+}
+.colors{display:flex;gap:8px;flex-wrap:wrap}
+.swatch{width:30px;height:30px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+.swatch.sel{border-color:var(--text)}
+.checklist{margin-top:14px;border-top:1px dashed var(--border);padding-top:12px}
+.check-item{display:flex;gap:10px;align-items:center;padding:6px 0}
+.check-item input[type="checkbox"]{width:20px;height:20px;accent-color:var(--accent)}
+.check-item input[type="text"]{
+  flex:1;border:none;outline:none;background:transparent;padding:6px 2px;
+  border-bottom:1px solid var(--border);
+}
+.check-item.done input[type="text"]{text-decoration:line-through;color:var(--muted)}
+.check-item .del{border:none;background:none;color:var(--danger);font-size:17px}
+
+/* ---------- modal / toast ---------- */
+.modal-backdrop{
+  position:fixed;inset:0;background:rgba(20,14,40,.55);z-index:60;
+  display:flex;align-items:center;justify-content:center;padding:16px;
+}
+.modal{background:var(--surface);border-radius:20px;padding:24px;width:100%;max-width:460px;max-height:92dvh;overflow-y:auto}
+.modal h2{margin-top:0}
+.accent-row{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 4px}
+.toast{
+  position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  background:var(--text);color:var(--bg);padding:12px 20px;border-radius:999px;z-index:80;
+  font-weight:600;box-shadow:var(--shadow);max-width:92vw;text-align:center;
+}
+.banner{margin:12px 16px 0;max-width:1168px;width:calc(100% - 32px);margin-left:auto;margin-right:auto}
+</style>
+</head>
+<body>
+
+<!-- ============ SETUP NEEDED (placeholder URL) ============ -->
+<section id="screenSetupNeeded" class="auth-wrap hidden">
+  <div class="auth-card">
+    <div class="auth-logo">🔐</div>
+    <h1>আমার নোট</h1>
+    <p class="sub">Private Notes — setup not finished yet</p>
+    <div class="msg warn">The Google Apps Script URL is not connected yet, so notes cannot be loaded or saved. Nothing is stored on this device.</div>
+    <ol class="setup-steps">
+      <li>Open your Google Sheet and paste <code>Code.gs</code> into Extensions → Apps Script.</li>
+      <li>Deploy it as a Web app (Execute as: Me, Access: Anyone).</li>
+      <li>Copy the <code>/exec</code> URL into <code>CONFIG.APPS_SCRIPT_URL</code> at the top of the script in <code>index.html</code>.</li>
+      <li>Upload the updated <code>index.html</code> to GitHub Pages again.</li>
+    </ol>
+    <p class="hint">Full steps are in README.md.</p>
+  </div>
+</section>
+
+<!-- ============ LOADING / ERROR ============ -->
+<section id="screenLoading" class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-logo">🔐</div>
+    <h1>আমার নোট</h1>
+    <p class="sub">Private Notes</p>
+    <div id="loadingMsg" class="msg ok">Connecting to your Google Sheet…</div>
+    <button id="retryBtn" class="btn block hidden" type="button">Try again</button>
+  </div>
+</section>
+
+<!-- ============ FIRST-RUN: CREATE PASSWORD ============ -->
+<section id="screenCreate" class="auth-wrap hidden">
+  <form class="auth-card" id="createForm">
+    <div class="auth-logo">🔐</div>
+    <h1>আমার নোট</h1>
+    <p class="sub">First time here — create your password</p>
+    <div id="createMsg"></div>
+    <div class="msg warn"><strong>Important:</strong> notes are encrypted with this password. If you forget it, <strong>nobody can recover your notes</strong> — not even from the Google Sheet. Keep it somewhere safe.</div>
+    <div class="field">
+      <label for="newPassword">New password</label>
+      <input type="password" id="newPassword" autocomplete="new-password" required>
+      <div class="strength"><div id="strengthBar"></div></div>
+      <div class="hint" id="strengthHint">Use at least 8 characters. Longer is stronger.</div>
+    </div>
+    <div class="field">
+      <label for="confirmPassword">Type it again</label>
+      <input type="password" id="confirmPassword" autocomplete="new-password" required>
+    </div>
+    <button class="btn block" id="createBtn" type="submit">Create password &amp; open notes</button>
+  </form>
+</section>
+
+<!-- ============ UNLOCK ============ -->
+<section id="screenUnlock" class="auth-wrap hidden">
+  <form class="auth-card" id="unlockForm">
+    <div class="auth-logo">🔐</div>
+    <h1>আমার নোট</h1>
+    <p class="sub">Enter your password to unlock</p>
+    <div id="unlockMsg"></div>
+    <div class="field">
+      <label for="unlockPassword">Password</label>
+      <input type="password" id="unlockPassword" autocomplete="current-password" required>
+    </div>
+    <button class="btn block" id="unlockBtn" type="submit">Unlock</button>
+    <p class="hint" style="text-align:center;margin-top:14px">Your notes stay encrypted in your own Google Sheet.</p>
+  </form>
+</section>
+
+<!-- ============ APP ============ -->
+<div id="screenApp" class="app hidden">
+  <header class="topbar">
+    <div class="brand"><span class="dot">📝</span> আমার নোট</div>
+    <div class="search">
+      <span class="icon">🔍</span>
+      <input type="text" id="searchInput" placeholder="Search notes, tags…">
+    </div>
+    <span class="save-state" id="saveState"></span>
+    <button class="icon-btn" id="viewBtn" type="button" title="Grid / list view">▦</button>
+    <button class="icon-btn" id="settingsBtn" type="button" title="Settings">⚙️</button>
+    <button class="icon-btn" id="lockBtn" type="button" title="Lock now">🔒</button>
+  </header>
+
+  <div id="appBanner"></div>
+
+  <nav class="toolbar" id="filterBar">
+    <button class="chip active" data-filter="all" type="button">All</button>
+    <button class="chip" data-filter="pinned" type="button">📌 Pinned</button>
+    <button class="chip" data-filter="fav" type="button">⭐ Favourites</button>
+    <button class="chip" data-filter="archived" type="button">🗄️ Archive</button>
+    <button class="chip" data-filter="trash" type="button">🗑️ Trash</button>
+    <select id="sortSelect" title="Sort notes">
+      <option value="updated">Recently edited</option>
+      <option value="created">Newest first</option>
+      <option value="title">Title A–Z</option>
+    </select>
+  </nav>
+  <nav class="toolbar" id="tagBar" style="padding-top:6px"></nav>
+
+  <main class="main">
+    <div id="notesGrid" class="notes grid"></div>
+    <div id="emptyState" class="empty hidden">
+      <div class="big">🗒️</div>
+      <div id="emptyText">No notes yet. Tap “+ New note” to write your first one.</div>
+    </div>
+  </main>
+
+  <button class="fab" id="newNoteBtn" type="button">+ New note</button>
+</div>
+
+<!-- ============ EDITOR ============ -->
+<div id="editorBackdrop" class="editor-backdrop hidden">
+  <div class="editor" id="editorCard">
+    <div class="editor-head">
+      <button class="tool-btn" id="edClose" type="button">← Done</button>
+      <span class="spacer"></span>
+      <button class="tool-btn" id="edPin" type="button">📌 Pin</button>
+      <button class="tool-btn" id="edFav" type="button">⭐</button>
+      <button class="tool-btn" id="edDuplicate" type="button">⧉ Copy</button>
+      <button class="tool-btn" id="edArchive" type="button">🗄️ Archive</button>
+      <button class="tool-btn danger" id="edTrash" type="button">🗑️ Trash</button>
+      <button class="tool-btn danger hidden" id="edRestore" type="button">↩️ Restore</button>
+      <button class="tool-btn danger hidden" id="edDeleteForever" type="button">Delete forever</button>
+    </div>
+    <input type="text" id="edTitle" placeholder="Title">
+    <textarea id="edBody" placeholder="Write your note here…"></textarea>
+
+    <div class="checklist">
+      <strong>✓ Checklist</strong>
+      <div id="checkItems"></div>
+      <button class="btn ghost small" id="addCheckBtn" type="button" style="margin-top:8px">+ Add checklist item</button>
+    </div>
+
+    <div class="ed-row">
+      <label for="edTags">Tags</label>
+      <input type="text" id="edTags" placeholder="work, idea, personal (comma separated)">
+    </div>
+    <div class="ed-row">
+      <label for="edReminder">Reminder</label>
+      <input type="datetime-local" id="edReminder">
+    </div>
+    <div class="ed-row">
+      <label>Colour</label>
+      <div class="colors" id="colorRow"></div>
+    </div>
+    <p class="hint" id="edMeta"></p>
+  </div>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div id="settingsBackdrop" class="modal-backdrop hidden">
+  <div class="modal">
+    <h2>⚙️ Settings</h2>
+    <div class="field">
+      <label for="setTheme">Theme</label>
+      <select id="setTheme">
+        <option value="system">System (auto)</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Accent colour</label>
+      <div class="accent-row" id="accentRow"></div>
+    </div>
+    <div class="field">
+      <label for="setTextSize">Text size</label>
+      <select id="setTextSize">
+        <option value="15">Small</option>
+        <option value="16">Normal</option>
+        <option value="18">Large</option>
+        <option value="20">Extra large</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="setAutoLock">Auto-lock when inactive</label>
+      <select id="setAutoLock">
+        <option value="1">1 minute</option>
+        <option value="5">5 minutes</option>
+        <option value="15">15 minutes</option>
+        <option value="30">30 minutes</option>
+        <option value="0">Never</option>
+      </select>
+    </div>
+    <hr style="border:none;border-top:1px solid var(--border);margin:20px 0">
+    <h3>Backup</h3>
+    <p class="hint">Export downloads a JSON file with your notes <strong>in plain text</strong>. Keep that file private. Import merges notes from a backup file into this vault.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
+      <button class="btn ghost small" id="exportBtn" type="button">⬇ Export backup</button>
+      <button class="btn ghost small" id="importBtn" type="button">⬆ Import backup</button>
+      <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+    </div>
+    <hr style="border:none;border-top:1px solid var(--border);margin:20px 0">
+    <h3>Password</h3>
+    <div id="changePwMsg"></div>
+    <div class="field">
+      <label for="curPassword">Current password</label>
+      <input type="password" id="curPassword" autocomplete="current-password">
+    </div>
+    <div class="field">
+      <label for="chgNewPassword">New password</label>
+      <input type="password" id="chgNewPassword" autocomplete="new-password">
+    </div>
+    <div class="field">
+      <label for="chgConfirmPassword">Type new password again</label>
+      <input type="password" id="chgConfirmPassword" autocomplete="new-password">
+    </div>
+    <button class="btn ghost small" id="changePwBtn" type="button">Change password</button>
+    <div style="margin-top:24px;display:flex;justify-content:flex-end;gap:10px">
+      <button class="btn" id="settingsClose" type="button">Done</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+'use strict';
+/* ================================================================
+   CONFIG — paste your Google Apps Script Web app URL here.
+   It looks like: https://script.google.com/macros/s/AKfyc.../exec
+   ================================================================ */
+const CONFIG = {
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycby0SaofcurLwAXk0V3O72Q-1ZnVWuZd2HoiRbSWHsEIwUHqC9vwcHiZBnr-r3AwDcvSnQ/exec'
+};
+
+const PBKDF2_ITERATIONS = 310000;
+const NOTE_COLORS = ['#6d4bd8','#e05299','#f2994a','#f2c94c','#27ae60','#2d9cdb','#56ccf2','#9b51e0','#eb5757','#828282'];
+const ACCENTS = ['#6d4bd8','#2d9cdb','#27ae60','#e05299','#f2994a','#eb5757','#0f766e','#334155'];
+
+/* ---------------- state (memory only; never localStorage) ---------------- */
+let vault = null;          // decrypted {notes:[], settings:{}}
+let encKey = null;         // CryptoKey, memory only
+let authToken = null;      // derived separately from encKey, memory only
+let saltAuth = null, saltEnc = null, iterations = PBKDF2_ITERATIONS;
+let serverVersion = 0;
+let currentFilter = 'all';
+let currentTag = '';
+let editingId = null;
+let saveTimer = null, saving = false, saveQueued = false, dirty = false;
+let autoLockTimer = null;
+
+const $ = id => document.getElementById(id);
+const screens = ['screenSetupNeeded','screenLoading','screenCreate','screenUnlock','screenApp'];
+function show(id){ screens.forEach(s => $(s).classList.toggle('hidden', s !== id)); }
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+let toastTimer = null;
+function toast(text){
+  const t = $('toast'); t.textContent = text; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
+}
+function setMsg(el, type, text){
+  el.innerHTML = text ? '<div class="msg ' + type + '">' + esc(text) + '</div>' : '';
+}
+
+/* ---------------- crypto helpers ---------------- */
+function bytesToB64(bytes){
+  let bin = ''; const arr = new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i += 0x8000) bin += String.fromCharCode.apply(null, arr.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function b64ToBytes(b64){
+  const bin = atob(b64); const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return arr;
+}
+function randomB64(n){ return bytesToB64(crypto.getRandomValues(new Uint8Array(n))); }
+
+async function deriveBits(password, saltB64, iter, bits){
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits','deriveKey']);
+  return crypto.subtle.deriveBits(
+    { name:'PBKDF2', salt:b64ToBytes(saltB64), iterations:iter, hash:'SHA-256' }, base, bits);
+}
+async function deriveAuthToken(password, saltB64, iter){
+  // Separate salt from the encryption key, so the server-side token can
+  // never be used to decrypt notes.
+  return bytesToB64(await deriveBits(password, saltB64, iter, 256));
+}
+async function deriveEncKey(password, saltB64, iter){
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name:'PBKDF2', salt:b64ToBytes(saltB64), iterations:iter, hash:'SHA-256' },
+    base, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']);
+}
+async function encryptVault(key, obj){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt(
+    { name:'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+  return JSON.stringify({ v:1, iv:bytesToB64(iv), data:bytesToB64(data) });
+}
+async function decryptVault(key, blob){
+  const parsed = JSON.parse(blob);
+  const plain = await crypto.subtle.decrypt(
+    { name:'AES-GCM', iv:b64ToBytes(parsed.iv) }, key, b64ToBytes(parsed.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+/* ---------------- backend API ---------------- */
+function backendConfigured(){
+  return /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/.test(CONFIG.APPS_SCRIPT_URL.trim());
+}
+async function api(payload){
+  let res;
+  try {
+    res = await fetch(CONFIG.APPS_SCRIPT_URL.trim(), {
+      method:'POST',
+      // text/plain avoids a CORS preflight, which Apps Script cannot answer.
+      headers:{ 'Content-Type':'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      redirect:'follow'
+    });
+  } catch (e) {
+    throw new Error('Cannot reach your Google Sheet backend. Check your internet connection and the Apps Script URL in CONFIG.');
+  }
+  if (!res.ok) throw new Error('Backend returned HTTP ' + res.status + '. Check the Apps Script deployment (Execute as: Me, Access: Anyone).');
+  try { return await res.json(); }
+  catch (e) { throw new Error('Backend did not return JSON. The Apps Script deployment may need re-deploying as a Web app with Access: Anyone.'); }
+}
+
+/* ---------------- vault defaults / settings ---------------- */
+function defaultVault(){
+  return { notes:[], settings:{ theme:'system', accent:'#6d4bd8', textSize:16, view:'grid', sort:'updated', autoLock:5 } };
+}
+function normalizeVault(v){
+  const d = defaultVault();
+  if (!v || typeof v !== 'object') return d;
+  if (!Array.isArray(v.notes)) v.notes = [];
+  v.settings = Object.assign(d.settings, v.settings || {});
+  v.notes.forEach(n => {
+    n.title = n.title || ''; n.body = n.body || '';
+    n.checklist = Array.isArray(n.checklist) ? n.checklist : [];
+    n.tags = Array.isArray(n.tags) ? n.tags : [];
+    n.color = n.color || NOTE_COLORS[0];
+    n.pinned = !!n.pinned; n.fav = !!n.fav; n.archived = !!n.archived; n.trashed = !!n.trashed;
+    n.reminder = n.reminder || '';
+    n.createdAt = n.createdAt || Date.now(); n.updatedAt = n.updatedAt || n.createdAt;
+  });
+  return v;
+}
+function applySettings(){
+  const s = vault.settings;
+  const dark = s.theme === 'dark' || (s.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.style.setProperty('--accent', s.accent || '#6d4bd8');
+  document.documentElement.style.setProperty('--font-size', (s.textSize || 16) + 'px');
+  $('sortSelect').value = s.sort || 'updated';
+  $('viewBtn').textContent = s.view === 'list' ? '☰' : '▦';
+  resetAutoLock();
+}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (vault) applySettings(); });
+
+/* ---------------- saving (autosave, encrypted) ---------------- */
+function setSaveState(text, isError){
+  const el = $('saveState'); el.textContent = text;
+  el.classList.toggle('error', !!isError);
+}
+function markDirty(){
+  dirty = true; setSaveState('Unsaved…');
+  clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 900);
+}
+async function saveNow(){
+  if (!vault || !encKey || !authToken) return;
+  if (saving) { saveQueued = true; return; }
+  saving = true; setSaveState('Saving…');
+  try {
+    const blob = await encryptVault(encKey, vault);
+    const res = await api({ action:'save', authToken, vault:blob, baseVersion:serverVersion });
+    if (res.ok) {
+      serverVersion = res.version; dirty = false; setSaveState('Saved ✓');
+      $('appBanner').innerHTML = '';
+    } else if (res.error === 'conflict') {
+      setSaveState('Conflict!', true);
+      $('appBanner').innerHTML =
+        '<div class="msg warn banner">These notes were changed on another device, so this save was stopped to protect your data. ' +
+        'Copy anything important from this screen, then lock and unlock again to load the latest version.</div>';
+    } else {
+      throw new Error(res.message || 'Save failed.');
+    }
+  } catch (e) {
+    // Keep the edits in memory and say so clearly — never fall back to
+    // storing plaintext anywhere.
+    setSaveState('Not saved!', true);
+    $('appBanner').innerHTML = '<div class="msg error banner">' + esc(e.message) +
+      ' Your changes are only on this screen right now — keep this tab open and they will retry when you type again.</div>';
+    clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 15000);
+  } finally {
+    saving = false;
+    if (saveQueued) { saveQueued = false; if (dirty) saveNow(); }
+  }
+}
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------------- auth flows ---------------- */
+async function boot(){
+  if (!backendConfigured()) { show('screenSetupNeeded'); return; }
+  show('screenLoading');
+  $('retryBtn').classList.add('hidden');
+  $('loadingMsg').className = 'msg ok';
+  $('loadingMsg').textContent = 'Connecting to your Google Sheet…';
+  try {
+    const st = await api({ action:'status' });
+    if (!st.ok) throw new Error(st.message || 'Backend error.');
+    if (!st.initialized) { show('screenCreate'); $('newPassword').focus(); return; }
+    saltAuth = st.saltAuth; saltEnc = st.saltEnc; iterations = st.iterations || PBKDF2_ITERATIONS;
+    show('screenUnlock'); $('unlockPassword').focus();
+  } catch (e) {
+    $('loadingMsg').className = 'msg error';
+    $('loadingMsg').textContent = e.message;
+    $('retryBtn').classList.remove('hidden');
+  }
+}
+$('retryBtn').addEventListener('click', boot);
+
+function passwordStrength(pw){
+  let score = 0;
+  if (pw.length >= 8) score++;
+  if (pw.length >= 12) score++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
+  if (/\d/.test(pw)) score++;
+  if (/[^A-Za-z0-9]/.test(pw)) score++;
+  return score; // 0..5
+}
+$('newPassword').addEventListener('input', e => {
+  const pw = e.target.value, score = passwordStrength(pw);
+  const bar = $('strengthBar');
+  bar.style.width = (score * 20) + '%';
+  bar.style.background = score <= 2 ? 'var(--danger)' : score <= 3 ? '#f2994a' : 'var(--ok)';
+  $('strengthHint').textContent = pw.length < 8
+    ? 'Use at least 8 characters. Longer is stronger.'
+    : score <= 2 ? 'Weak — add length, numbers or symbols.'
+    : score <= 3 ? 'Okay — longer would be stronger.' : 'Strong password ✓';
+});
+
+$('createForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const pw = $('newPassword').value, confirm = $('confirmPassword').value;
+  if (pw.length < 8) { setMsg($('createMsg'), 'error', 'Password must be at least 8 characters.'); return; }
+  if (pw !== confirm) { setMsg($('createMsg'), 'error', 'The two passwords do not match.'); return; }
+  const btn = $('createBtn'); btn.disabled = true; btn.textContent = 'Creating…';
+  try {
+    saltAuth = randomB64(16); saltEnc = randomB64(16); iterations = PBKDF2_ITERATIONS;
+    authToken = await deriveAuthToken(pw, saltAuth, iterations);
+    encKey = await deriveEncKey(pw, saltEnc, iterations);
+    vault = defaultVault();
+    const blob = await encryptVault(encKey, vault);
+    const res = await api({ action:'setup', saltAuth, saltEnc, iterations, authToken, vault:blob });
+    if (!res.ok) {
+      if (res.error === 'already_initialized') { toast('Password was already set — unlock instead.'); boot(); return; }
+      throw new Error(res.message || 'Setup failed.');
+    }
+    serverVersion = res.version;
+    $('newPassword').value = ''; $('confirmPassword').value = '';
+    enterApp();
+    toast('Welcome! Your private notes are ready 🎉');
+  } catch (err) {
+    setMsg($('createMsg'), 'error', err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Create password & open notes';
+  }
+});
+
+$('unlockForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const pw = $('unlockPassword').value;
+  const btn = $('unlockBtn'); btn.disabled = true; btn.textContent = 'Unlocking…';
+  setMsg($('unlockMsg'), '', '');
+  try {
+    const token = await deriveAuthToken(pw, saltAuth, iterations);
+    const res = await api({ action:'load', authToken: token });
+    if (!res.ok) {
+      if (res.error === 'wrong_password') {
+        setMsg($('unlockMsg'), 'error',
+          'Wrong password.' + (res.attemptsLeft != null
+            ? ' ' + res.attemptsLeft + ' attempt' + (res.attemptsLeft === 1 ? '' : 's') + ' left before a 15-minute lockout.' : ''));
+      } else if (res.error === 'locked_out') {
+        const mins = Math.ceil((res.retryAfterSeconds || 900) / 60);
+        setMsg($('unlockMsg'), 'error', 'Too many wrong attempts. Locked — try again in about ' + mins + ' minute' + (mins === 1 ? '' : 's') + '.');
+      } else {
+        setMsg($('unlockMsg'), 'error', res.message || 'Unlock failed.');
+      }
+      return;
+    }
+    const key = await deriveEncKey(pw, saltEnc, iterations);
+    let decrypted;
+    try { decrypted = await decryptVault(key, res.vault); }
+    catch (err) { setMsg($('unlockMsg'), 'error', 'Password accepted but notes could not be decrypted. The stored data may be damaged — restore from a backup if you have one.'); return; }
+    authToken = token; encKey = key;
+    vault = normalizeVault(decrypted);
+    serverVersion = res.version;
+    $('unlockPassword').value = '';
+    enterApp();
+  } catch (err) {
+    setMsg($('unlockMsg'), 'error', err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Unlock';
+  }
+});
+
+function enterApp(){
+  dirty = false; setSaveState('');
+  $('appBanner').innerHTML = '';
+  applySettings(); renderAll(); show('screenApp');
+}
+function lockNow(reason){
+  vault = null; encKey = null; authToken = null; editingId = null; dirty = false;
+  clearTimeout(saveTimer); clearTimeout(autoLockTimer);
+  $('editorBackdrop').classList.add('hidden');
+  $('settingsBackdrop').classList.add('hidden');
+  $('notesGrid').innerHTML = ''; $('searchInput').value = '';
+  document.documentElement.dataset.theme =
+    window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  show('screenUnlock');
+  if (reason) setMsg($('unlockMsg'), 'warn', reason);
+  $('unlockPassword').focus();
+}
+$('lockBtn').addEventListener('click', () => lockNow('Locked. Enter your password to continue.'));
+
+function resetAutoLock(){
+  clearTimeout(autoLockTimer);
+  if (!vault) return;
+  const mins = Number(vault.settings.autoLock);
+  if (!mins) return;
+  autoLockTimer = setTimeout(() => lockNow('Auto-locked after inactivity. Enter your password to continue.'), mins * 60 * 1000);
+}
+['pointerdown','keydown','touchstart'].forEach(ev =>
+  document.addEventListener(ev, () => { if (vault) resetAutoLock(); }, { passive:true }));
+</script>
+
+<script>
+'use strict';
+/* ---------------- notes list ---------------- */
+function noteMatches(n, q){
+  if (!q) return true;
+  const hay = [n.title, n.body, n.tags.join(' '),
+    n.checklist.map(c => c.text).join(' ')].join('\n').toLowerCase();
+  return q.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+}
+function visibleNotes(){
+  const q = $('searchInput').value.trim();
+  let list = vault.notes.filter(n => {
+    if (currentFilter === 'trash') { if (!n.trashed) return false; }
+    else if (n.trashed) return false;
+    else if (currentFilter === 'archived') { if (!n.archived) return false; }
+    else if (n.archived) return false;
+    else if (currentFilter === 'pinned' && !n.pinned) return false;
+    else if (currentFilter === 'fav' && !n.fav) return false;
+    if (currentTag && !n.tags.includes(currentTag)) return false;
+    return noteMatches(n, q);
+  });
+  const sort = vault.settings.sort;
+  list.sort((a, b) => {
+    if (a.pinned !== b.pinned && currentFilter !== 'trash') return a.pinned ? -1 : 1;
+    if (sort === 'title') return (a.title || '').localeCompare(b.title || '');
+    if (sort === 'created') return b.createdAt - a.createdAt;
+    return b.updatedAt - a.updatedAt;
+  });
+  return list;
+}
+function fmtDate(ts){
+  const d = new Date(ts), now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  return sameDay
+    ? d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' })
+    : d.toLocaleDateString([], { day:'numeric', month:'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
+function renderTags(){
+  const tags = [...new Set(vault.notes.filter(n => !n.trashed).flatMap(n => n.tags))].sort();
+  const bar = $('tagBar');
+  bar.innerHTML = tags.length
+    ? '<span class="hint" style="align-self:center">Tags:</span>' + tags.map(t =>
+        '<button type="button" class="chip' + (t === currentTag ? ' active' : '') + '" data-tag="' + esc(t) + '">#' + esc(t) + '</button>').join('')
+    : '';
+  bar.querySelectorAll('[data-tag]').forEach(btn => btn.addEventListener('click', () => {
+    currentTag = currentTag === btn.dataset.tag ? '' : btn.dataset.tag;
+    renderAll();
+  }));
+}
+function renderNotes(){
+  const grid = $('notesGrid');
+  grid.className = 'notes ' + (vault.settings.view === 'list' ? 'list' : 'grid');
+  const list = visibleNotes();
+  $('emptyState').classList.toggle('hidden', list.length > 0);
+  $('emptyText').textContent =
+    currentFilter === 'trash' ? 'Trash is empty.' :
+    currentFilter === 'archived' ? 'No archived notes.' :
+    $('searchInput').value.trim() ? 'No notes match your search.' :
+    'No notes yet. Tap “+ New note” to write your first one.';
+  grid.innerHTML = list.map(n => {
+    const done = n.checklist.filter(c => c.done).length;
+    const preview = n.body || n.checklist.map(c => (c.done ? '☑ ' : '☐ ') + c.text).join('\n');
+    const reminderDue = n.reminder && new Date(n.reminder) <= new Date() && !n.trashed;
+    return '<article class="note-card" data-id="' + n.id + '" style="--note-color:' + esc(n.color) + '">' +
+      '<h3>' + (n.pinned ? '📌 ' : '') + (n.fav ? '⭐ ' : '') + esc(n.title || 'Untitled') + '</h3>' +
+      (preview ? '<div class="preview">' + esc(preview) + '</div>' : '<div class="preview"></div>') +
+      '<div class="meta">' +
+        n.tags.map(t => '<span class="tag">#' + esc(t) + '</span>').join('') +
+        (n.checklist.length ? '<span>✓ ' + done + '/' + n.checklist.length + '</span>' : '') +
+        (n.reminder ? '<span' + (reminderDue ? ' style="color:var(--danger);font-weight:700"' : '') + '>⏰ ' +
+          esc(new Date(n.reminder).toLocaleString([], { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' })) + '</span>' : '') +
+        '<span style="margin-left:auto">' + fmtDate(n.updatedAt) + '</span>' +
+      '</div></article>';
+  }).join('');
+  grid.querySelectorAll('.note-card').forEach(card =>
+    card.addEventListener('click', () => openEditor(card.dataset.id)));
+}
+function renderAll(){ renderTags(); renderNotes(); }
+
+$('searchInput').addEventListener('input', renderNotes);
+$('filterBar').querySelectorAll('[data-filter]').forEach(btn =>
+  btn.addEventListener('click', () => {
+    currentFilter = btn.dataset.filter;
+    $('filterBar').querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b === btn));
+    renderNotes();
+  }));
+$('sortSelect').addEventListener('change', e => {
+  vault.settings.sort = e.target.value; markDirty(); renderNotes();
+});
+$('viewBtn').addEventListener('click', () => {
+  vault.settings.view = vault.settings.view === 'list' ? 'grid' : 'list';
+  applySettings(); markDirty(); renderNotes();
+});
+
+/* ---------------- editor ---------------- */
+function editingNote(){ return vault.notes.find(n => n.id === editingId) || null; }
+function touch(n){ n.updatedAt = Date.now(); markDirty(); }
+
+$('newNoteBtn').addEventListener('click', () => {
+  const n = {
+    id: uid(), title:'', body:'', checklist:[], tags:[],
+    color: NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)],
+    pinned:false, fav:false, archived:false, trashed:false, reminder:'',
+    createdAt: Date.now(), updatedAt: Date.now()
+  };
+  vault.notes.unshift(n); markDirty(); renderAll(); openEditor(n.id);
+  setTimeout(() => $('edTitle').focus(), 50);
+});
+
+function openEditor(id){
+  editingId = id;
+  const n = editingNote(); if (!n) return;
+  $('editorCard').style.setProperty('--note-color', n.color);
+  $('edTitle').value = n.title;
+  $('edBody').value = n.body;
+  $('edTags').value = n.tags.join(', ');
+  $('edReminder').value = n.reminder || '';
+  $('edMeta').textContent = 'Created ' + new Date(n.createdAt).toLocaleString() +
+    ' · Edited ' + new Date(n.updatedAt).toLocaleString() + ' · Changes save automatically (encrypted).';
+  syncEditorButtons(); renderChecklist(); renderColors();
+  $('editorBackdrop').classList.remove('hidden');
+}
+function closeEditor(){
+  const n = editingNote();
+  // Remove a brand-new note that was left completely empty.
+  if (n && !n.title.trim() && !n.body.trim() && !n.checklist.length && !n.tags.length && !n.trashed) {
+    vault.notes = vault.notes.filter(x => x.id !== n.id); markDirty();
+  }
+  editingId = null;
+  $('editorBackdrop').classList.add('hidden');
+  renderAll();
+  if (dirty) saveNow();
+}
+$('edClose').addEventListener('click', closeEditor);
+$('editorBackdrop').addEventListener('click', e => { if (e.target === $('editorBackdrop')) closeEditor(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && editingId) closeEditor();
+});
+
+function syncEditorButtons(){
+  const n = editingNote(); if (!n) return;
+  $('edPin').classList.toggle('on', n.pinned);
+  $('edFav').classList.toggle('on', n.fav);
+  $('edArchive').textContent = n.archived ? '📤 Unarchive' : '🗄️ Archive';
+  $('edTrash').classList.toggle('hidden', n.trashed);
+  $('edRestore').classList.toggle('hidden', !n.trashed);
+  $('edDeleteForever').classList.toggle('hidden', !n.trashed);
+}
+$('edTitle').addEventListener('input', e => { const n = editingNote(); if (n) { n.title = e.target.value; touch(n); } });
+$('edBody').addEventListener('input', e => { const n = editingNote(); if (n) { n.body = e.target.value; touch(n); } });
+$('edTags').addEventListener('input', e => {
+  const n = editingNote(); if (!n) return;
+  n.tags = [...new Set(e.target.value.split(',').map(t => t.trim().replace(/^#/, '')).filter(Boolean))];
+  touch(n);
+});
+$('edReminder').addEventListener('change', e => { const n = editingNote(); if (n) { n.reminder = e.target.value; touch(n); } });
+
+$('edPin').addEventListener('click', () => { const n = editingNote(); if (n) { n.pinned = !n.pinned; touch(n); syncEditorButtons(); } });
+$('edFav').addEventListener('click', () => { const n = editingNote(); if (n) { n.fav = !n.fav; touch(n); syncEditorButtons(); } });
+$('edArchive').addEventListener('click', () => {
+  const n = editingNote(); if (!n) return;
+  n.archived = !n.archived; touch(n); syncEditorButtons();
+  toast(n.archived ? 'Archived 🗄️' : 'Moved back to notes');
+  closeEditor();
+});
+$('edTrash').addEventListener('click', () => {
+  const n = editingNote(); if (!n) return;
+  n.trashed = true; touch(n); toast('Moved to trash 🗑️'); closeEditor();
+});
+$('edRestore').addEventListener('click', () => {
+  const n = editingNote(); if (!n) return;
+  n.trashed = false; touch(n); toast('Restored ↩️'); closeEditor();
+});
+$('edDeleteForever').addEventListener('click', () => {
+  const n = editingNote(); if (!n) return;
+  if (!confirm('Delete this note forever? This cannot be undone.')) return;
+  vault.notes = vault.notes.filter(x => x.id !== n.id);
+  editingId = null; markDirty();
+  $('editorBackdrop').classList.add('hidden'); renderAll(); saveNow();
+  toast('Deleted forever');
+});
+$('edDuplicate').addEventListener('click', () => {
+  const n = editingNote(); if (!n) return;
+  const copy = JSON.parse(JSON.stringify(n));
+  copy.id = uid(); copy.title = (n.title || 'Untitled') + ' (copy)';
+  copy.trashed = false; copy.createdAt = Date.now(); copy.updatedAt = Date.now();
+  copy.checklist.forEach(c => c.id = uid());
+  vault.notes.unshift(copy); markDirty(); renderAll();
+  toast('Note duplicated ⧉');
+});
+
+function renderColors(){
+  const n = editingNote(); if (!n) return;
+  $('colorRow').innerHTML = NOTE_COLORS.map(c =>
+    '<button type="button" class="swatch' + (c === n.color ? ' sel' : '') +
+    '" data-color="' + c + '" style="background:' + c + '" aria-label="Colour ' + c + '"></button>').join('');
+  $('colorRow').querySelectorAll('[data-color]').forEach(btn =>
+    btn.addEventListener('click', () => {
+      n.color = btn.dataset.color; touch(n);
+      $('editorCard').style.setProperty('--note-color', n.color);
+      renderColors();
+    }));
+}
+
+/* checklist */
+function renderChecklist(){
+  const n = editingNote(); if (!n) return;
+  const wrap = $('checkItems');
+  wrap.innerHTML = n.checklist.map(c =>
+    '<div class="check-item' + (c.done ? ' done' : '') + '" data-id="' + c.id + '">' +
+      '<input type="checkbox"' + (c.done ? ' checked' : '') + '>' +
+      '<input type="text" value="' + esc(c.text) + '" placeholder="Checklist item">' +
+      '<button type="button" class="del" title="Remove item">✕</button>' +
+    '</div>').join('');
+  wrap.querySelectorAll('.check-item').forEach(row => {
+    const item = n.checklist.find(c => c.id === row.dataset.id);
+    row.querySelector('input[type="checkbox"]').addEventListener('change', e => {
+      item.done = e.target.checked; touch(n); renderChecklist();
+    });
+    row.querySelector('input[type="text"]').addEventListener('input', e => {
+      item.text = e.target.value; touch(n);
+    });
+    row.querySelector('.del').addEventListener('click', () => {
+      n.checklist = n.checklist.filter(c => c.id !== item.id);
+      touch(n); renderChecklist();
+    });
+  });
+}
+$('addCheckBtn').addEventListener('click', () => {
+  const n = editingNote(); if (!n) return;
+  n.checklist.push({ id: uid(), text:'', done:false });
+  touch(n); renderChecklist();
+  const inputs = $('checkItems').querySelectorAll('input[type="text"]');
+  if (inputs.length) inputs[inputs.length - 1].focus();
+});
+
+/* ---------------- settings ---------------- */
+function renderAccents(){
+  $('accentRow').innerHTML = ACCENTS.map(c =>
+    '<button type="button" class="swatch' + (c === vault.settings.accent ? ' sel' : '') +
+    '" data-accent="' + c + '" style="background:' + c + '" aria-label="Accent ' + c + '"></button>').join('');
+  $('accentRow').querySelectorAll('[data-accent]').forEach(btn =>
+    btn.addEventListener('click', () => {
+      vault.settings.accent = btn.dataset.accent;
+      applySettings(); markDirty(); renderAccents();
+    }));
+}
+$('settingsBtn').addEventListener('click', () => {
+  $('setTheme').value = vault.settings.theme;
+  $('setTextSize').value = String(vault.settings.textSize);
+  $('setAutoLock').value = String(vault.settings.autoLock);
+  setMsg($('changePwMsg'), '', '');
+  renderAccents();
+  $('settingsBackdrop').classList.remove('hidden');
+});
+$('settingsClose').addEventListener('click', () => $('settingsBackdrop').classList.add('hidden'));
+$('settingsBackdrop').addEventListener('click', e => {
+  if (e.target === $('settingsBackdrop')) $('settingsBackdrop').classList.add('hidden');
+});
+$('setTheme').addEventListener('change', e => { vault.settings.theme = e.target.value; applySettings(); markDirty(); });
+$('setTextSize').addEventListener('change', e => { vault.settings.textSize = Number(e.target.value); applySettings(); markDirty(); });
+$('setAutoLock').addEventListener('change', e => { vault.settings.autoLock = Number(e.target.value); applySettings(); markDirty(); });
+
+/* export / import */
+$('exportBtn').addEventListener('click', () => {
+  if (!confirm('The backup file will contain your notes in PLAIN TEXT (not encrypted). Anyone with the file can read them. Continue?')) return;
+  const payload = {
+    app:'PrivateNotes', exportedAt:new Date().toISOString(),
+    notes: vault.notes, settings: vault.settings
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'private-notes-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Backup downloaded ⬇');
+});
+$('importBtn').addEventListener('click', () => $('importFile').click());
+$('importFile').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    const incoming = Array.isArray(data) ? data : data.notes;
+    if (!Array.isArray(incoming)) throw new Error('This file does not look like a Private Notes backup.');
+    const existingIds = new Set(vault.notes.map(n => n.id));
+    let added = 0;
+    incoming.forEach(raw => {
+      if (!raw || typeof raw !== 'object') return;
+      const n = normalizeVault({ notes:[raw] }).notes[0];
+      if (!n.id || existingIds.has(n.id)) n.id = uid();
+      n.checklist.forEach(c => { if (!c.id) c.id = uid(); });
+      vault.notes.push(n); added++;
+    });
+    markDirty(); renderAll(); saveNow();
+    toast('Imported ' + added + ' note' + (added === 1 ? '' : 's') + ' ⬆');
+  } catch (err) {
+    alert('Import failed: ' + err.message);
+  }
+});
+
+/* change password */
+$('changePwBtn').addEventListener('click', async () => {
+  const cur = $('curPassword').value, next = $('chgNewPassword').value, confirmPw = $('chgConfirmPassword').value;
+  if (next.length < 8) { setMsg($('changePwMsg'), 'error', 'New password must be at least 8 characters.'); return; }
+  if (next !== confirmPw) { setMsg($('changePwMsg'), 'error', 'The new passwords do not match.'); return; }
+  const btn = $('changePwBtn'); btn.disabled = true; btn.textContent = 'Changing…';
+  try {
+    // Verify current password by re-deriving its auth token.
+    const curToken = await deriveAuthToken(cur, saltAuth, iterations);
+    if (curToken !== authToken) { setMsg($('changePwMsg'), 'error', 'Current password is wrong.'); return; }
+    if (dirty) await saveNow();
+    const newSaltAuth = randomB64(16), newSaltEnc = randomB64(16);
+    const newToken = await deriveAuthToken(next, newSaltAuth, PBKDF2_ITERATIONS);
+    const newKey = await deriveEncKey(next, newSaltEnc, PBKDF2_ITERATIONS);
+    const blob = await encryptVault(newKey, vault);
+    const res = await api({
+      action:'changePassword', authToken,
+      newSaltAuth, newSaltEnc, iterations:PBKDF2_ITERATIONS,
+      newAuthToken:newToken, vault:blob
+    });
+    if (!res.ok) throw new Error(res.message || 'Password change failed.');
+    saltAuth = newSaltAuth; saltEnc = newSaltEnc; iterations = PBKDF2_ITERATIONS;
+    authToken = newToken; encKey = newKey; serverVersion = res.version; dirty = false;
+    $('curPassword').value = ''; $('chgNewPassword').value = ''; $('chgConfirmPassword').value = '';
+    setMsg($('changePwMsg'), 'ok', 'Password changed ✓ Use the new password next time you unlock.');
+  } catch (err) {
+    setMsg($('changePwMsg'), 'error', err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Change password';
+  }
+});
+
+/* ---------------- start ---------------- */
+boot();
+</script>
+</body>
+</html>

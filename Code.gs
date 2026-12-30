@@ -53,10 +53,23 @@ function doGet() {
   return json_({
     ok: true,
     app: 'PrivateNotes',
-    version: 3,
+    version: 4,
     features: ['notes', 'photos', 'drivePhotos'],
     initialized: data.initialized === '1'
   });
+}
+
+/**
+ * Run this ONCE from the Apps Script editor (select authorizeDriveAccess
+ * in the function dropdown and press Run) and approve the Google consent
+ * screen. The photo features use DriveApp, which needs Drive permission
+ * granted to this script; without it photo actions fail with an
+ * authorization error even though notes keep working.
+ */
+function authorizeDriveAccess() {
+  var folder = getPhotosFolder_(true);
+  Logger.log('Drive access OK. Photos folder: ' + folder.getName() + ' (' + folder.getId() + ')');
+  return folder.getId();
 }
 
 function doPost(e) {

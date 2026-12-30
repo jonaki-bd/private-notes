@@ -18,6 +18,22 @@
  *   {action:"save", authToken, vault, baseVersion}     -> {ok, version} | {ok:false, error:"conflict", version}
  *   {action:"changePassword", authToken, newSaltAuth, newSaltEnc, iterations, newAuthToken, vault}
  *
+ * Photo actions (all require the same authToken + lockout as load/save):
+ *   {action:"uploadPhoto", authToken, id, data}   data = base64 ciphertext
+ *        -> stored as photo-<id>.bin in Drive folder "Private Notes Photos"
+ *   {action:"getPhoto", authToken, fileId}        -> {ok, data}  (that folder only)
+ *   {action:"deletePhoto", authToken, fileId}     -> trashes the file (that folder only)
+ *   {action:"listDrivePhotos", authToken, query, pageToken}
+ *        -> recent image files from the user's Drive (read-only listing;
+ *           the encrypted .bin files are never included)
+ *   {action:"getDrivePhoto", authToken, fileId, thumbnail}
+ *        -> {ok, data, mime} base64 of an existing Drive image (read-only)
+ *
+ * Uploaded-in-app photos are encrypted in the browser before upload, so
+ * Drive only holds ciphertext. Existing Drive photos browsed through
+ * listDrivePhotos/getDrivePhoto are the user's normal Drive files and are
+ * NOT encrypted by this app; they are only read, never modified.
+ *
  * doGet returns a small health/status JSON (no vault data).
  */
 
@@ -25,12 +41,20 @@ var SHEET_NAME = 'PrivateNotesData';
 var MAX_FAILURES = 5;          // failed unlock attempts before lockout
 var LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 var MAX_VAULT_CHARS = 9000000; // stay well under Sheets cell limits (~10M chars/cell)
+var PHOTOS_FOLDER_NAME = 'Private Notes Photos';
+var MAX_PHOTO_B64_CHARS = 14000000;   // ~10.5MB of ciphertext per uploaded photo
+var MAX_DRIVE_PHOTO_BYTES = 15 * 1024 * 1024; // full-view cap for Drive photos
+var MAX_DRIVE_THUMB_BYTES = 4 * 1024 * 1024;  // only inline-scale small files
+var DRIVE_PAGE_SIZE = 24;
+var DRIVE_SCAN_LIMIT = 1000;          // newest matches considered per listing
 
 function doGet() {
   var data = readAll_();
   return json_({
     ok: true,
     app: 'PrivateNotes',
+    version: 2,
+    features: ['notes', 'photos', 'drivePhotos'],
     initialized: data.initialized === '1'
   });
 }
@@ -52,6 +76,11 @@ function doPost(e) {
       case 'load': return handleLoad_(req);
       case 'save': return handleSave_(req);
       case 'changePassword': return handleChangePassword_(req);
+      case 'uploadPhoto': return handleUploadPhoto_(req);
+      case 'getPhoto': return handleGetPhoto_(req);
+      case 'deletePhoto': return handleDeletePhoto_(req);
+      case 'listDrivePhotos': return handleListDrivePhotos_(req);
+      case 'getDrivePhoto': return handleGetDrivePhoto_(req);
       default:
         return json_({ ok: false, error: 'bad_request', message: 'Unknown action.' });
     }
@@ -162,6 +191,180 @@ function handleChangePassword_(req) {
     updatedAt: new Date().toISOString()
   });
   return json_({ ok: true, version: nextVersion });
+}
+
+
+/* ---------------- photos ----------------
+ * Uploaded-in-app photos: the browser compresses the image, encrypts the
+ * bytes with a random photo master key that lives inside the encrypted
+ * vault, and sends only ciphertext here. Files land in the Drive folder
+ * "Private Notes Photos" as photo-<id>.bin with no name/caption metadata,
+ * so Drive reveals nothing about the photo. Changing the password only
+ * re-encrypts the vault (which carries the photo key), so photos keep
+ * working across password changes.
+ *
+ * Browsed Drive photos are the user's existing, unencrypted Drive image
+ * files. Those handlers are strictly read-only.
+ */
+
+function requireAuth_(req) {
+  var auth = checkAuth_(readAll_(), req.authToken);
+  return auth.ok ? null : auth.response;
+}
+
+function validId_(id) {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id);
+}
+
+function getPhotosFolder_(createIfMissing) {
+  var it = DriveApp.getFoldersByName(PHOTOS_FOLDER_NAME);
+  while (it.hasNext()) {
+    var folder = it.next();
+    if (!folder.isTrashed()) return folder;
+  }
+  return createIfMissing ? DriveApp.createFolder(PHOTOS_FOLDER_NAME) : null;
+}
+
+function fileInFolderId_(file, folderId) {
+  if (!folderId) return false;
+  var parents = file.getParents();
+  while (parents.hasNext()) {
+    if (parents.next().getId() === folderId) return true;
+  }
+  return false;
+}
+
+function fileInPhotosFolder_(file) {
+  var folder = getPhotosFolder_(false);
+  return folder ? fileInFolderId_(file, folder.getId()) : false;
+}
+
+function handleUploadPhoto_(req) {
+  var denied = requireAuth_(req);
+  if (denied) return denied;
+  if (!validId_(req.id)) {
+    return json_({ ok: false, error: 'bad_request', message: 'Invalid photo id.' });
+  }
+  if (typeof req.data !== 'string' || !req.data) {
+    return json_({ ok: false, error: 'bad_request', message: 'Missing photo data.' });
+  }
+  if (req.data.length > MAX_PHOTO_B64_CHARS) {
+    return json_({ ok: false, error: 'too_large', message: 'Photo is too large after compression. Try a smaller image.' });
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(req.data)) {
+    return json_({ ok: false, error: 'bad_request', message: 'Photo data is not valid base64.' });
+  }
+  var bytes;
+  try { bytes = Utilities.base64Decode(req.data); }
+  catch (err) { return json_({ ok: false, error: 'bad_request', message: 'Photo data could not be decoded.' }); }
+  var folder = getPhotosFolder_(true);
+  var blob = Utilities.newBlob(bytes, 'application/octet-stream', 'photo-' + req.id + '.bin');
+  var file = folder.createFile(blob);
+  return json_({ ok: true, fileId: file.getId(), size: file.getSize() });
+}
+
+function getOwnedPhotoFile_(req) {
+  if (!validId_(req.fileId)) {
+    return { response: json_({ ok: false, error: 'bad_request', message: 'Invalid file id.' }) };
+  }
+  var file;
+  try { file = DriveApp.getFileById(req.fileId); }
+  catch (err) { return { response: json_({ ok: false, error: 'not_found', message: 'Photo file not found in Drive.' }) }; }
+  // Only ciphertext files this app put in its own folder may be read or
+  // deleted through these actions — never arbitrary Drive files.
+  if (file.isTrashed() || !/\.bin$/.test(file.getName()) || !fileInPhotosFolder_(file)) {
+    return { response: json_({ ok: false, error: 'not_found', message: 'Photo file not found in the Private Notes Photos folder.' }) };
+  }
+  return { file: file };
+}
+
+function handleGetPhoto_(req) {
+  var denied = requireAuth_(req);
+  if (denied) return denied;
+  var owned = getOwnedPhotoFile_(req);
+  if (!owned.file) return owned.response;
+  if (owned.file.getSize() > MAX_PHOTO_B64_CHARS) {
+    return json_({ ok: false, error: 'too_large', message: 'Stored photo is too large to load.' });
+  }
+  return json_({ ok: true, data: Utilities.base64Encode(owned.file.getBlob().getBytes()) });
+}
+
+function handleDeletePhoto_(req) {
+  var denied = requireAuth_(req);
+  if (denied) return denied;
+  var owned = getOwnedPhotoFile_(req);
+  if (!owned.file) return owned.response;
+  owned.file.setTrashed(true);
+  return json_({ ok: true });
+}
+
+function handleListDrivePhotos_(req) {
+  var denied = requireAuth_(req);
+  if (denied) return denied;
+  var query = String(req.query || '').replace(/['\\]/g, ' ').trim().slice(0, 100);
+  var offset = Math.max(0, parseInt(req.pageToken, 10) || 0);
+  var q = "mimeType contains 'image/' and trashed = false";
+  if (query) q += " and title contains '" + query + "'";
+  var photosFolder = getPhotosFolder_(false);
+  var photosFolderId = photosFolder ? photosFolder.getId() : null;
+  var it = DriveApp.searchFiles(q);
+  var matches = [];
+  while (it.hasNext() && matches.length < DRIVE_SCAN_LIMIT) {
+    var file = it.next();
+    var mime = file.getMimeType() || '';
+    if (mime.indexOf('image/') !== 0) continue;
+    if (/\.bin$/i.test(file.getName())) continue; // encrypted uploads, never listed here
+    if (fileInFolderId_(file, photosFolderId)) continue;
+    matches.push(file);
+  }
+  matches.sort(function (a, b) { return b.getLastUpdated().getTime() - a.getLastUpdated().getTime(); });
+  var page = matches.slice(offset, offset + DRIVE_PAGE_SIZE);
+  var nextOffset = offset + page.length;
+  return json_({
+    ok: true,
+    files: page.map(function (f) {
+      return {
+        fileId: f.getId(),
+        name: f.getName(),
+        mime: f.getMimeType(),
+        size: f.getSize(),
+        createdAt: f.getDateCreated().toISOString(),
+        updatedAt: f.getLastUpdated().toISOString()
+      };
+    }),
+    nextPageToken: nextOffset < matches.length ? String(nextOffset) : '',
+    total: matches.length
+  });
+}
+
+function handleGetDrivePhoto_(req) {
+  var denied = requireAuth_(req);
+  if (denied) return denied;
+  if (!validId_(req.fileId)) {
+    return json_({ ok: false, error: 'bad_request', message: 'Invalid file id.' });
+  }
+  var file;
+  try { file = DriveApp.getFileById(req.fileId); }
+  catch (err) { return json_({ ok: false, error: 'not_found', message: 'File not found in Drive.' }); }
+  var mime = file.getMimeType() || '';
+  if (file.isTrashed() || mime.indexOf('image/') !== 0) {
+    return json_({ ok: false, error: 'not_image', message: 'That Drive file is not an image.' });
+  }
+  if (req.thumbnail) {
+    var thumb = null;
+    try { thumb = file.getThumbnail(); } catch (err) { thumb = null; }
+    if (thumb) {
+      return json_({ ok: true, thumbnail: true, mime: thumb.getContentType() || 'image/jpeg', data: Utilities.base64Encode(thumb.getBytes()) });
+    }
+    if (file.getSize() > MAX_DRIVE_THUMB_BYTES) {
+      return json_({ ok: false, error: 'no_thumbnail', message: 'No thumbnail available for this large photo. Tap to view it.' });
+    }
+    // Small file: fall through and return the image itself as its thumbnail.
+  } else if (file.getSize() > MAX_DRIVE_PHOTO_BYTES) {
+    return json_({ ok: false, error: 'too_large', message: 'This Drive photo is larger than 15 MB, so it cannot be opened here. Open it in Google Drive instead.' });
+  }
+  var blob = file.getBlob();
+  return json_({ ok: true, thumbnail: !!req.thumbnail, mime: mime, data: Utilities.base64Encode(blob.getBytes()) });
 }
 
 /* ---------------- auth + lockout ---------------- */
